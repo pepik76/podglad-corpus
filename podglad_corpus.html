@@ -50,7 +50,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 .lab{position:absolute;transform:translate(-50%,-50%);pointer-events:none;white-space:pre;text-align:center;font-weight:700;border-radius:6px;padding:3px 7px;display:none}
 .lab.cab{background:#10151a;color:#fff;font-size:13px;line-height:1.25}
 .lab.dim{background:#fff;color:#d00000;border:1.5px solid #d00000;font-size:12px;padding:1px 5px}
-#loader{position:fixed;inset:0;z-index:20;background:rgba(255,255,255,.95);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px;font-weight:700;font-size:21px}
+#loader{position:fixed;inset:0;z-index:20;background:rgba(255,255,255,.95);display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px;font-weight:700;font-size:21px}
 .spin{width:58px;height:58px;border:7px solid #cfd6de;border-top-color:var(--acc);border-radius:50%;animation:sp 1s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
 #loader small{font-weight:600;font-size:15px;color:#4a5560;max-width:680px;word-break:break-word}
@@ -154,10 +154,10 @@ function makeWallHatchTexture(){
   return tex;
 }
 
-function sampleArcPoints(p0,p1,radiusMm,steps){
+function sampleArcPoints(p0,p1,curr,steps){
   const dx=p1.x-p0.x, dz=p1.z-p0.z;
   const chord=Math.hypot(dx,dz);
-  const r=Math.abs(radiusMm);
+  const r=Math.abs(curr.rad);
   if(chord<1e-6||r<=chord/2+1e-6)return [p1];
 
   const half=chord/2;
@@ -179,8 +179,17 @@ function sampleArcPoints(p0,p1,radiusMm,steps){
     return {c,a0,delta,absDelta:Math.abs(delta)};
   });
 
-  const best=candidates.sort((a,b)=>a.absDelta-b.absDelta)[0];
-  const nSeg=Math.max(8,Math.min(48,steps||18));
+  let best=candidates.sort((a,b)=>a.absDelta-b.absDelta)[0];
+  if(Number.isFinite(curr.cx)&&Number.isFinite(curr.cz)&&(Math.abs(curr.cx)>1e-6||Math.abs(curr.cz)>1e-6)){
+    const ref={x:curr.cx,z:curr.cz};
+    const dA=Math.hypot(cA.x-ref.x,cA.z-ref.z);
+    const dB=Math.hypot(cB.x-ref.x,cB.z-ref.z);
+    best=dA<=dB
+      ?candidates.find(x=>x.c===cA)||best
+      :candidates.find(x=>x.c===cB)||best;
+  }
+
+  const nSeg=Math.max(12,Math.min(60,steps||24));
   const pts=[];
   for(let i=1;i<=nSeg;i++){
     const t=i/nSeg;
@@ -207,7 +216,7 @@ function parseOutlinePoints(krData){
   for(let i=0;i<parts.length;i++){
     const item=parts[i].replace(/^"+|"+$/g,'').trim();
     if(item.startsWith('PTOCKA=')){
-      cur={x:0,z:0,style:0,rad:0,seg:16};
+      cur={x:0,z:0,style:0,rad:0,seg:24,cx:NaN,cz:NaN};
       raw.push(cur);
     }else if(!cur){
       continue;
@@ -220,7 +229,11 @@ function parseOutlinePoints(krData){
     }else if(item.startsWith('PTARRA=')){
       cur.rad=num(item.slice(7))*1000;
     }else if(item.startsWith('PTSEGCOUNT=')){
-      cur.seg=Math.round(num(item.slice(11)))||16;
+      cur.seg=Math.round(num(item.slice(11)))||24;
+    }else if(item.startsWith('PTPR0=')){
+      cur.cx=num(item.slice(6))*1000;
+    }else if(item.startsWith('PTPR1=')){
+      cur.cz=num(item.slice(6))*1000;
     }
   }
 
@@ -232,7 +245,7 @@ function parseOutlinePoints(krData){
     const prev=valid[i-1];
     const curr=valid[i];
     if(curr.style===2&&Math.abs(curr.rad)>0.5){
-      const arcPts=sampleArcPoints(prev,curr,curr.rad,curr.seg);
+      const arcPts=sampleArcPoints(prev,curr,curr,curr.seg);
       arcPts.forEach(p=>expanded.push(p));
     }else{
       expanded.push({x:curr.x,z:curr.z});
