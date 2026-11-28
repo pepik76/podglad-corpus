@@ -51,6 +51,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 .lab.cab{background:#10151a;color:#fff;font-size:13px;line-height:1.25}
 .lab.dim{background:#fff;color:#d00000;border:1.5px solid #d00000;font-size:12px;padding:1px 5px}
 #loader{position:fixed;inset:0;z-index:20;background:rgba(255,255,255,.95);display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px;font-weight:700;font-size:21px}
+#loader.show{display:flex}
 .spin{width:58px;height:58px;border:7px solid #cfd6de;border-top-color:var(--acc);border-radius:50%;animation:sp 1s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
 #loader small{font-weight:600;font-size:15px;color:#4a5560;max-width:680px;word-break:break-word}
@@ -189,7 +190,7 @@ function sampleArcPoints(p0,p1,curr,steps){
       :candidates.find(x=>x.c===cB)||best;
   }
 
-  const nSeg=Math.max(12,Math.min(60,steps||24));
+  const nSeg=Math.max(16,Math.min(64,steps||28));
   const pts=[];
   for(let i=1;i<=nSeg;i++){
     const t=i/nSeg;
@@ -216,7 +217,7 @@ function parseOutlinePoints(krData){
   for(let i=0;i<parts.length;i++){
     const item=parts[i].replace(/^"+|"+$/g,'').trim();
     if(item.startsWith('PTOCKA=')){
-      cur={x:0,z:0,style:0,rad:0,seg:24,cx:NaN,cz:NaN};
+      cur={x:0,z:0,style:0,rad:0,seg:28,cx:NaN,cz:NaN};
       raw.push(cur);
     }else if(!cur){
       continue;
@@ -229,7 +230,7 @@ function parseOutlinePoints(krData){
     }else if(item.startsWith('PTARRA=')){
       cur.rad=num(item.slice(7))*1000;
     }else if(item.startsWith('PTSEGCOUNT=')){
-      cur.seg=Math.round(num(item.slice(11)))||24;
+      cur.seg=Math.round(num(item.slice(11)))||28;
     }else if(item.startsWith('PTPR0=')){
       cur.cx=num(item.slice(6))*1000;
     }else if(item.startsWith('PTPR1=')){
@@ -1102,18 +1103,17 @@ const paint=()=>new Promise(r=>setTimeout(r,20));
 function showLoader(txt,sub){
   const l=$('loader');
   l.classList.remove('err');
-  l.hidden=false;
+  l.classList.add('show');
   $('ltxt').textContent=txt;
   $('lsub').textContent=sub||'';
   $('lbtn').hidden=true;
 }
 function hideLoader(){
-  $('loader').hidden=true;
+  $('loader').classList.remove('show');
 }
 function showErr(msg,sub,retry){
   const l=$('loader');
-  l.classList.add('err');
-  l.hidden=false;
+  l.classList.add('err','show');
   $('ltxt').textContent=msg;
   $('lsub').textContent=sub||'';
   $('lbtn').hidden=false;
