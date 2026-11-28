@@ -1135,7 +1135,11 @@ async function fetchDirect(id,signal){
   const q='supportsAllDrives=true&key='+encodeURIComponent(DRIVE_KEY);
   const nameP=fetch(base+'?fields=name&'+q,{signal}).then(r=>r.ok?r.json():null).then(j=>j&&j.name).catch(()=>null);
   const r=await fetch(base+'?alt=media&'+q,{signal});
-  if(!r.ok)throw new Error('Dysk zwrócił status '+r.status);
+  if(!r.ok){
+    let d='';
+    try{const j=await r.json();d=(j.error&&(j.error.message||j.error.status))||''}catch(_){}
+    throw new Error('status '+r.status+(d?' – '+d:''));
+  }
   const u8=new Uint8Array(await r.arrayBuffer());
   return {u8,name:(await nameP)||'projekt.s3d'};
 }
@@ -1154,12 +1158,13 @@ async function loadById(id){
   const to=setTimeout(()=>ac.abort(),90000);
   const t0=performance.now();
   try{
-    let res=null,how='';
+    let res=null,how='',why='';
     if(DRIVE_KEY){
       try{res=await fetchDirect(id,ac.signal);how='Dysk'}
       catch(e){
         if(e.name==='AbortError')throw e;
         console.warn('Pobieranie bezpośrednie nieudane, próbuję przez skrypt:',e.message);
+        why=e.message||String(e);
       }
     }
     if(!res){
@@ -1170,7 +1175,7 @@ async function loadById(id){
     console.log('Pobieranie ('+how+'): '+((performance.now()-t0)/1000).toFixed(1)+' s, '+Math.round(res.u8.length/1024)+' KB');
     const secs=((performance.now()-t0)/1000).toFixed(1);
     await loadBytes(res.u8,res.name);
-    if(boards.length){docName+=' ['+how+', '+secs+' s]';syncModeUI()}
+    if(boards.length){docName+=' ['+how+', '+secs+' s'+(why?'; Dysk: '+why:'')+']';syncModeUI()}
   }catch(err){
     clearTimeout(to);
     const reason=err.name==='AbortError'?'przekroczono czas oczekiwania':(err.message||String(err));
