@@ -123,7 +123,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
 <script>
 const SCRIPT_URL='https://script.google.com/macros/s/AKfycbzY18pXZ-kn3yCLjsI83moxk-uLzvaxaJWwwqrbpNPmqtm02PIwPLxXCYVKEhSa4HLqNQ/exec';
-const DRIVE_KEY='AIzaSyBJS9gFVuRezNZMIrxrExw0uKuJ8UxgERk'; // <- wklej tu klucz API Google (Drive API). Puste = zawsze przez skrypt
+const DRIVE_KEY=''; // <- wklej tu klucz API Google (Drive API). Puste = zawsze przez skrypt
 const S=0.001, $=id=>document.getElementById(id);
 
 let anim=null,cubeRen,cubeScene,cubeCam,cubeZones=[],cubeHover=null;
@@ -1175,7 +1175,7 @@ async function loadById(id){
     console.log('Pobieranie ('+how+'): '+((performance.now()-t0)/1000).toFixed(1)+' s, '+Math.round(res.u8.length/1024)+' KB');
     const secs=((performance.now()-t0)/1000).toFixed(1);
     await loadBytes(res.u8,res.name);
-    if(boards.length){docName+=' ['+how+', '+secs+' s'+(why?'; Dysk: '+why:'')+']';syncModeUI()}
+    if(boards.length){docName+=' ['+how+', '+secs+' s, '+Math.round(res.u8.length/1024)+' KB'+(why?'; Dysk: '+why:'')+']';syncModeUI()}
   }catch(err){
     clearTimeout(to);
     const reason=err.name==='AbortError'?'przekroczono czas oczekiwania':(err.message||String(err));
