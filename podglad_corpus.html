@@ -121,7 +121,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
 <script>
-const SCRIPT_URL='https://script.google.com/macros/s/AKfycbxAFxpSvnmU_0fvyV9e7TCd_KBQzks_QLA5OJ0YybR2VUSOk2vcpkY7GistqcRmVRLzLg/exec';
+const SCRIPT_URL='https://script.google.com/macros/s/AKfycbzY18pXZ-kn3yCLjsI83moxk-uLzvaxaJWwwqrbpNPmqtm02PIwPLxXCYVKEhSa4HLqNQ/exec';
 const S=0.001, $=id=>document.getElementById(id);
 
 let anim=null,cubeRen,cubeScene,cubeCam,cubeZones=[],cubeHover=null;
@@ -195,7 +195,7 @@ function hasCustomContour(pts){
 
 function makeCutoutGeometry(d){
   if(d.shape==='cyl'||!d.curveData)return null;
-  if(d.sm!==0&&d.sm!==1)return null;
+  if(d.sm!==0&&d.sm!==1&&d.sm!==2)return null;
   const pts=parseOutlinePoints(d.curveData);
   if(!hasCustomContour(pts))return null;
 
@@ -209,6 +209,23 @@ function makeCutoutGeometry(d){
   const spanX=Math.max(maxX-minX,1);
   const spanZ=Math.max(maxZ-minZ,1);
   const shape=new THREE.Shape();
+
+  if(d.sm===2){
+    const W=d.s[0], T=d.s[1], D=d.s[2];
+    pts.forEach((p,idx)=>{
+      const u=(((p.x-minX)/spanX)*W-W/2)*S;
+      const v=-(((p.z-minZ)/spanZ)*D-D/2)*S;
+      if(idx===0)shape.moveTo(u,v);
+      else shape.lineTo(u,v);
+    });
+    shape.closePath();
+
+    const geo=new THREE.ExtrudeGeometry(shape,{depth:T*S,bevelEnabled:false});
+    geo.translate(0,0,-(T*S)/2);
+    geo.rotateX(-Math.PI/2);
+    geo.computeBoundingBox();
+    return geo;
+  }
 
   if(d.sm===0){
     const H=d.s[1], D=d.s[2], T=d.s[0];
