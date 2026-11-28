@@ -214,7 +214,7 @@ function makeCutoutGeometry(d){
     const W=d.s[0], T=d.s[1], D=d.s[2];
     pts.forEach((p,idx)=>{
       const u=(((p.x-minX)/spanX)*W-W/2)*S;
-      const v=-(((p.z-minZ)/spanZ)*D-D/2)*S;
+      const v=(((p.z-minZ)/spanZ)*D-D/2)*S;
       if(idx===0)shape.moveTo(u,v);
       else shape.lineTo(u,v);
     });
