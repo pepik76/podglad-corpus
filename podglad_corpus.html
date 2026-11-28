@@ -154,6 +154,45 @@ function makeWallHatchTexture(){
   return tex;
 }
 
+function sampleArcPoints(p0,p1,radiusMm,steps){
+  const dx=p1.x-p0.x, dz=p1.z-p0.z;
+  const chord=Math.hypot(dx,dz);
+  const r=Math.abs(radiusMm);
+  if(chord<1e-6||r<=chord/2+1e-6)return [p1];
+
+  const half=chord/2;
+  const sag=r-Math.sqrt(Math.max(0,r*r-half*half));
+  const mx=(p0.x+p1.x)/2, mz=(p0.z+p1.z)/2;
+  const nx=-dz/chord, nz=dx/chord;
+
+  const cA={x:mx+nx*(r-sag),z:mz+nz*(r-sag)};
+  const cB={x:mx-nx*(r-sag),z:mz-nz*(r-sag)};
+
+  const candidates=[cA,cB].map(c=>{
+    const a0=Math.atan2(p0.z-c.z,p0.x-c.x);
+    const a1=Math.atan2(p1.z-c.z,p1.x-c.x);
+    let dCCW=a1-a0;
+    while(dCCW<=0)dCCW+=Math.PI*2;
+    while(dCCW>Math.PI*2)dCCW-=Math.PI*2;
+    const dCW=dCCW-Math.PI*2;
+    const delta=Math.abs(dCCW)<=Math.abs(dCW)?dCCW:dCW;
+    return {c,a0,delta,absDelta:Math.abs(delta)};
+  });
+
+  const best=candidates.sort((a,b)=>a.absDelta-b.absDelta)[0];
+  const nSeg=Math.max(8,Math.min(48,steps||18));
+  const pts=[];
+  for(let i=1;i<=nSeg;i++){
+    const t=i/nSeg;
+    const ang=best.a0+best.delta*t;
+    pts.push({
+      x:best.c.x+Math.cos(ang)*r,
+      z:best.c.z+Math.sin(ang)*r
+    });
+  }
+  return pts;
+}
+
 function parseOutlinePoints(krData){
   if(!krData||krData.indexOf('PTX=')<0)return [];
   const startIdx=krData.search(/CURVE\s*=\s*"?-1\b/i);
@@ -162,23 +201,44 @@ function parseOutlinePoints(krData){
   if(nextCurveIdx>=0)seg=seg.slice(0,nextCurveIdx+1);
 
   const parts=seg.split(',');
-  const pts=[];
+  const raw=[];
   let cur=null;
 
   for(let i=0;i<parts.length;i++){
     const item=parts[i].replace(/^"+|"+$/g,'').trim();
     if(item.startsWith('PTOCKA=')){
-      cur={x:0,z:0};
-      pts.push(cur);
+      cur={x:0,z:0,style:0,rad:0,seg:16};
+      raw.push(cur);
     }else if(!cur){
       continue;
     }else if(item.startsWith('PTX=')){
       cur.x=num(item.slice(4))*1000;
     }else if(item.startsWith('PTZ=')){
       cur.z=num(item.slice(4))*1000;
+    }else if(item.startsWith('PTSTYLE=')){
+      cur.style=Math.round(num(item.slice(8)));
+    }else if(item.startsWith('PTARRA=')){
+      cur.rad=num(item.slice(7))*1000;
+    }else if(item.startsWith('PTSEGCOUNT=')){
+      cur.seg=Math.round(num(item.slice(11)))||16;
     }
   }
-  return pts.filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.z));
+
+  const valid=raw.filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.z));
+  if(!valid.length)return [];
+
+  const expanded=[{x:valid[0].x,z:valid[0].z}];
+  for(let i=1;i<valid.length;i++){
+    const prev=valid[i-1];
+    const curr=valid[i];
+    if(curr.style===2&&Math.abs(curr.rad)>0.5){
+      const arcPts=sampleArcPoints(prev,curr,curr.rad,curr.seg);
+      arcPts.forEach(p=>expanded.push(p));
+    }else{
+      expanded.push({x:curr.x,z:curr.z});
+    }
+  }
+  return expanded;
 }
 
 function hasCustomContour(pts){
