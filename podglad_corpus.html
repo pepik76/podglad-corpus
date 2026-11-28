@@ -1168,7 +1168,9 @@ async function loadById(id){
     }
     clearTimeout(to);
     console.log('Pobieranie ('+how+'): '+((performance.now()-t0)/1000).toFixed(1)+' s, '+Math.round(res.u8.length/1024)+' KB');
+    const secs=((performance.now()-t0)/1000).toFixed(1);
     await loadBytes(res.u8,res.name);
+    if(boards.length){docName+=' ['+how+', '+secs+' s]';syncModeUI()}
   }catch(err){
     clearTimeout(to);
     const reason=err.name==='AbortError'?'przekroczono czas oczekiwania':(err.message||String(err));
