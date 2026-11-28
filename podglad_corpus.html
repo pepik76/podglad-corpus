@@ -123,6 +123,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
 <script>
 const SCRIPT_URL='https://script.google.com/macros/s/AKfycbzY18pXZ-kn3yCLjsI83moxk-uLzvaxaJWwwqrbpNPmqtm02PIwPLxXCYVKEhSa4HLqNQ/exec';
+const DRIVE_KEY='AIzaSyBJS9gFVuRezNZMIrxrExw0uKuJ8UxgERk'; // <- wklej tu klucz API Google (Drive API). Puste = zawsze przez skrypt
 const S=0.001, $=id=>document.getElementById(id);
 
 let anim=null,cubeRen,cubeScene,cubeCam,cubeZones=[],cubeHover=null;
@@ -1123,30 +1124,55 @@ async function loadBytes(u8,name){
   }
 }
 
+function b64ToU8(b64){
+  const bin=atob(b64);
+  const u8=new Uint8Array(bin.length);
+  for(let k=0;k<bin.length;k++)u8[k]=bin.charCodeAt(k);
+  return u8;
+}
+async function fetchDirect(id,signal){
+  const base='https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(id);
+  const q='supportsAllDrives=true&key='+encodeURIComponent(DRIVE_KEY);
+  const nameP=fetch(base+'?fields=name&'+q,{signal}).then(r=>r.ok?r.json():null).then(j=>j&&j.name).catch(()=>null);
+  const r=await fetch(base+'?alt=media&'+q,{signal});
+  if(!r.ok)throw new Error('Dysk zwrócił status '+r.status);
+  const u8=new Uint8Array(await r.arrayBuffer());
+  return {u8,name:(await nameP)||'projekt.s3d'};
+}
+async function fetchViaScript(id,signal){
+  const sep=SCRIPT_URL.includes('?')?'&':'?';
+  const r=await fetch(SCRIPT_URL+sep+'id='+encodeURIComponent(id),{signal});
+  if(!r.ok)throw new Error('serwer zwrócił status '+r.status);
+  const j=await r.json();
+  if(j.error)throw new Error(j.error);
+  if(!j.base64)throw new Error('odpowiedź skryptu nie zawiera danych base64');
+  return {u8:b64ToU8(j.base64),name:j.name||'projekt.s3d'};
+}
 async function loadById(id){
-  if(!SCRIPT_URL||!SCRIPT_URL.trim()){
-    showErr('Brak skonfigurowanego adresu skryptu Google','Uzupełnij adres skryptu w pliku podglądu.',null);
-    return;
-  }
   showLoader('Ładowanie projektu z Dysku Google…','Identyfikator pliku: '+id);
   const ac=new AbortController();
   const to=setTimeout(()=>ac.abort(),90000);
+  const t0=performance.now();
   try{
-    const sep=SCRIPT_URL.includes('?')?'&':'?';
-    const r=await fetch(SCRIPT_URL+sep+'id='+encodeURIComponent(id),{signal:ac.signal});
-    if(!r.ok)throw new Error('serwer zwrócił status '+r.status);
-    const j=await r.json();
+    let res=null,how='';
+    if(DRIVE_KEY){
+      try{res=await fetchDirect(id,ac.signal);how='Dysk'}
+      catch(e){
+        if(e.name==='AbortError')throw e;
+        console.warn('Pobieranie bezpośrednie nieudane, próbuję przez skrypt:',e.message);
+      }
+    }
+    if(!res){
+      if(!SCRIPT_URL||!SCRIPT_URL.trim())throw new Error('brak klucza Dysku i adresu skryptu');
+      res=await fetchViaScript(id,ac.signal);how='skrypt';
+    }
     clearTimeout(to);
-    if(j.error)throw new Error(j.error);
-    if(!j.base64)throw new Error('odpowiedź skryptu nie zawiera danych base64');
-    const bin=atob(j.base64);
-    const u8=new Uint8Array(bin.length);
-    for(let k=0;k<bin.length;k++)u8[k]=bin.charCodeAt(k);
-    await loadBytes(u8,j.name||'projekt.s3d');
+    console.log('Pobieranie ('+how+'): '+((performance.now()-t0)/1000).toFixed(1)+' s, '+Math.round(res.u8.length/1024)+' KB');
+    await loadBytes(res.u8,res.name);
   }catch(err){
     clearTimeout(to);
     const reason=err.name==='AbortError'?'przekroczono czas oczekiwania':(err.message||String(err));
-    showErr('Nie udało się pobrać pliku ze skryptu Google',reason,()=>loadById(id));
+    showErr('Nie udało się pobrać pliku',reason,()=>loadById(id));
   }
 }
 
