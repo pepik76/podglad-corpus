@@ -158,6 +158,8 @@ function makeWallHatchTexture(){
 
 // ===== KONTUR + OTWORY (do wklejenia w miejsce sampleArcPoints / parseOutlinePoints / hasCustomContour / makeCutoutGeometry) =====
 
+// ===== KONTUR + OTWORY (do wklejenia w miejsce sampleArcPoints / parseOutlinePoints / hasCustomContour / makeCutoutGeometry) =====
+
 function f32le(hex8){
   const dv=new DataView(new ArrayBuffer(4));
   for(let k=0;k<4;k++)dv.setUint8(k,parseInt(hex8.substr(k*2,2),16));
@@ -212,11 +214,12 @@ function parseCurves(krData){
     if(k==='CURVE'){c={id:Math.round(num(v)),open:false,raw:[],ox:0,oy:0};curves.push(c);p=null;continue}
     if(!c)continue;
     if(k==='CNOPEN'){c.open=num(v)===1}
-    else if(k==='PTOCKA'){p={x:0,z:0,style:0,rad:0,sm:1,seg:28};c.raw.push(p)}
+    else if(k==='PTOCKA'){p={x:0,z:0,dep:0,style:0,rad:0,sm:1,seg:28};c.raw.push(p)}
     else if(k==='CURVEDATA'){readCurveOffset(c,v)}
     else if(p){
       if(k==='PTX')p.x=num(v)*1000;
       else if(k==='PTZ')p.z=num(v)*1000;
+      else if(k==='PTDEPTH')p.dep=num(v)*1000;
       else if(k==='PTSTYLE')p.style=Math.round(num(v));
       else if(k==='PTARRA')p.rad=num(v)*1000;
       else if(k==='PTARSM')p.sm=num(v);
@@ -241,7 +244,7 @@ function parseCurves(krData){
       if(!l||Math.hypot(q.x-l.x,q.z-l.z)>1e-3)out.push(q);
     }
     if(out.length>1&&Math.hypot(out[0].x-out[out.length-1].x,out[0].z-out[out.length-1].z)<1e-3)out.pop();
-    return {id:c.id,open:c.open,pts:out};
+    return {id:c.id,open:c.open,depth:n?c.raw[0].dep:0,pts:out};
   });
 }
 
@@ -320,6 +323,34 @@ function makeCutoutGeometry(d){
 function hashStr(s){let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;return (h>>>0).toString(36)}
 
 
+// Element "wyciągnięty": profil z widoku z góry (CURVE=-1) + ta sama krzywa na innej głębokości (CURVE=0) = wysokość.
+// Układ (wyprowadzony z pliku Gieta_D_Lewa; ZKUT=90): X = DXPOS - PTX, Z = DZPOS - PTZ, Y = DYPOS + głębokość.
+function makeLoft(d){
+  if(d.shape==='cyl'||!d.curveData||!d.ad)return null;
+  const a=d.ad;
+  if(a.sm!==0||a.xkut||a.dkut||Math.abs(a.zkut-90)>1e-6)return null;
+  const curves=parseCurves(d.curveData);
+  const outer=curves.find(c=>c.id===-1&&c.pts.length>=3);
+  if(!outer||areaOf(outer.pts)<1)return null;
+  let height=0;
+  for(const c of curves){
+    if(c===outer||c.id<0||c.open||c.pts.length!==outer.pts.length)continue;
+    const same=c.pts.every((q,i)=>Math.hypot(q.x-outer.pts[i].x,q.z-outer.pts[i].z)<0.5);
+    const h=Math.abs(c.depth-outer.depth);
+    if(same&&h>1)height=Math.max(height,h);
+  }
+  if(!height)return null;
+  const shape=new THREE.Shape(outer.pts.map(p=>new THREE.Vector2((a.x-p.x)*S,(p.z-a.z)*S)));
+  const geo=new THREE.ExtrudeGeometry(shape,{depth:height*S,bevelEnabled:false});
+  geo.rotateX(-Math.PI/2);
+  geo.translate(0,(a.y+Math.min(outer.depth,outer.depth))*S,0);
+  geo.computeBoundingBox();
+  const bb=geo.boundingBox.clone(),c=bb.getCenter(new THREE.Vector3()),sz=bb.getSize(new THREE.Vector3());
+  geo.translate(-c.x,-c.y,-c.z);
+  geo.computeBoundingBox();
+  return {geo,m:[bb.min.x/S,bb.min.y/S,bb.min.z/S],s:[sz.x/S,sz.y/S,sz.z/S]};
+}
+
 function shouldDrawEdges(d,totalCount){
   if(d.wall)return false;
   if(d.shape==='cyl')return false;
@@ -329,12 +360,16 @@ function shouldDrawEdges(d,totalCount){
 }
 
 function geoFor(d,withEdges){
-  const key=d.shape==='cyl'
+  const key=d.loftGeo
+    ?'l'+d.s.join('_')+'_k'+hashStr(d.curveData)
+    :d.shape==='cyl'
     ?'c'+d.s[0]+'_'+d.s[1]
     :'b'+d.s.join('_')+'_'+(d.sm||0)+(d.curveData?'_k'+hashStr(d.curveData):'');
   let g=geoCache.get(key);
   if(!g){
-    const geo=d.shape==='cyl'
+    const geo=d.loftGeo
+      ?d.loftGeo
+      :d.shape==='cyl'
       ?new THREE.CylinderGeometry(d.s[0]/2*S,d.s[0]/2*S,d.s[1]*S,18)
       :(makeCutoutGeometry(d)||new THREE.BoxGeometry(d.s[0]*S,d.s[1]*S,d.s[2]*S));
     g={geo,edges:withEdges?new THREE.EdgesGeometry(geo,28):null};
@@ -459,6 +494,8 @@ function build(list,label){
   const totalCount=list.length;
 
   list.forEach((d,i)=>{
+    const lo=makeLoft(d);
+    if(lo){d.m=lo.m;d.s=lo.s;d.loftGeo=lo.geo}
     const M=new THREE.Matrix4();
     if(d.M)M.fromArray(d.M);
 
@@ -1076,6 +1113,7 @@ function parseCorpus(text){
         m:[x,y,zmin],
         s,
         sm,
+        ad:{x,y,z,sm,xkut:num(a.XKUT),zkut:num(a.ZKUT),dkut:num(a.DKUT)},
         curveData:'',
         M:f.M.toArray()
       };
