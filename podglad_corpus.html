@@ -122,7 +122,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
 <script>
-const SCRIPT_URL='https://script.google.com/macros/s/AKfycbwDO63NJKIXBcnFpnXi99roa2wQyQ49JSE0kGle8usKj_m5tM3GOPUnZ3s8bXmFcZjfYg/exec';
+const SCRIPT_URL='https://script.google.com/macros/s/AKfycbzY18pXZ-kn3yCLjsI83moxk-uLzvaxaJWwwqrbpNPmqtm02PIwPLxXCYVKEhSa4HLqNQ/exec';
 const DRIVE_KEY=''; // <- wklej tu klucz API Google (Drive API). Puste = zawsze przez skrypt
 const S=0.001, $=id=>document.getElementById(id);
 
@@ -1108,9 +1108,11 @@ function showErr(msg,sub,retry){
   lastTry=retry||null;
 }
 
+let procMs=0;
 async function loadBytes(u8,name){
   showLoader('Przetwarzanie projektu…',name);
   await paint();
+  const tp=performance.now();
   try{
     const list=parseCorpus(decode(await unpack(u8)));
     if(!list.length){
@@ -1118,6 +1120,7 @@ async function loadBytes(u8,name){
       return;
     }
     build(list,name);
+    procMs=performance.now()-tp;
     hideLoader();
   }catch(err){
     showErr('Nie udało się odczytać pliku projektu',err.message||String(err),null);
@@ -1175,7 +1178,7 @@ async function loadById(id){
     console.log('Pobieranie ('+how+'): '+((performance.now()-t0)/1000).toFixed(1)+' s, '+Math.round(res.u8.length/1024)+' KB');
     const secs=((performance.now()-t0)/1000).toFixed(1);
     await loadBytes(res.u8,res.name);
-    if(boards.length){docName+=' ['+how+', '+secs+' s, '+Math.round(res.u8.length/1024)+' KB'+(why?'; Dysk: '+why:'')+(res.info?'; skrypt: '+res.info:'')+']';syncModeUI()}
+    if(boards.length){docName+=' ['+how+', '+secs+' s, '+Math.round(res.u8.length/1024)+' KB'+(why?'; Dysk: '+why:'')+(res.info?'; skrypt: '+res.info:'')+'; przetwarzanie '+(procMs/1000).toFixed(1)+' s]';syncModeUI()}
   }catch(err){
     clearTimeout(to);
     const reason=err.name==='AbortError'?'przekroczono czas oczekiwania':(err.message||String(err));
