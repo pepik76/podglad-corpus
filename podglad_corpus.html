@@ -324,11 +324,11 @@ function hashStr(s){let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCode
 
 
 // Element "wyciągnięty": profil z widoku z góry (CURVE=-1) + ta sama krzywa na innej głębokości (CURVE=0) = wysokość.
-// Układ (wyprowadzony z pliku Gieta_D_Lewa; ZKUT=90): X = DXPOS - PTX, Z = DZPOS - PTZ, Y = DYPOS + głębokość.
+// Układ (wyprowadzony z plików Gieta_D_Lewa/Prawa; ZKUT=90): bez DKUT: X = DXPOS - PTX, Z = DZPOS - PTZ, Y = DYPOS + głębokość.
 function makeLoft(d){
   if(d.shape==='cyl'||!d.curveData||!d.ad)return null;
   const a=d.ad;
-  if(a.sm!==0||a.xkut||a.dkut||Math.abs(a.zkut-90)>1e-6)return null;
+  if(a.sm!==0||a.xkut||Math.abs(a.zkut-90)>1e-6)return null;
   const curves=parseCurves(d.curveData);
   const outer=curves.find(c=>c.id===-1&&c.pts.length>=3);
   if(!outer||areaOf(outer.pts)<1)return null;
@@ -340,7 +340,12 @@ function makeLoft(d){
     if(same&&h>1)height=Math.max(height,h);
   }
   if(!height)return null;
-  const shape=new THREE.Shape(outer.pts.map(p=>new THREE.Vector2((a.x-p.x)*S,(p.z-a.z)*S)));
+  // DKUT: obrót wokół osi pionowej wokół punktu zaczepienia (sprawdzone dla 0 i 90)
+  const th=(a.dkut||0)*Math.PI/180,cs=Math.cos(th),sn=Math.sin(th);
+  const shape=new THREE.Shape(outer.pts.map(p=>{
+    const X=-p.x,Z=-p.z;
+    return new THREE.Vector2((a.x+X*cs+Z*sn)*S,-(a.z-X*sn+Z*cs)*S);
+  }));
   const geo=new THREE.ExtrudeGeometry(shape,{depth:height*S,bevelEnabled:false});
   geo.rotateX(-Math.PI/2);
   geo.translate(0,(a.y+Math.min(outer.depth,outer.depth))*S,0);
