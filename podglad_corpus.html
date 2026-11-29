@@ -42,6 +42,10 @@ button:disabled{opacity:.42;cursor:not-allowed}
 #list .item.sel{background:var(--hi)}
 #list .item.hid{opacity:.42;text-decoration:line-through}
 #list .meta{font-size:12px;font-weight:700;color:#4a5560;margin-left:8px;flex:none}
+#secbar{position:absolute;left:8px;right:8px;bottom:8px;z-index:4;background:var(--panel);border:2px solid var(--line);border-radius:10px;padding:6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#secbar button{min-height:40px;padding:0 10px;font-size:14px}
+#secbar input[type=range]{flex:1;min-width:150px;height:40px;accent-color:var(--acc)}
+#secVal{font-weight:700;min-width:64px;text-align:right;font-size:14px}
 [hidden]{display:none!important}
 .sg{padding:6px 12px;background:#e6eaee;font-weight:700;font-size:13px;border-bottom:1px solid #c3cad2}
 label.chk{display:inline-flex;align-items:center;gap:8px;min-height:46px;padding:0 12px;border:2px solid var(--line);border-radius:10px;font-weight:700;font-size:15px;background:#fff;cursor:pointer}
@@ -84,6 +88,16 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
   <div id="labs"></div>
   <div id="cubebox"><div id="cube"></div><button id="home" title="Widok domyślny">⌂</button></div>
   <div id="info"></div>
+  <div id="secbar" hidden>
+   <div class="seg" id="secAx">
+    <button data-ax="z" class="on">Przód</button>
+    <button data-ax="x">Bok</button>
+    <button data-ax="y">Góra</button>
+   </div>
+   <button id="bFlip">Odwróć</button>
+   <input id="secSl" type="range" min="0" max="100" value="50">
+   <span id="secVal"></span>
+  </div>
   <aside id="list"></aside>
  </div>
 
@@ -97,6 +111,14 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
      <button data-lv="cab">Szafka</button>
     </div>
     <button id="bHide" disabled>Ukryj zaznaczony</button>
+   </div>
+  </section>
+
+  <section>
+   <h5>Widok</h5>
+   <div class="row">
+    <button id="bOrtho">Elewacja (ortogonalny)</button>
+    <button id="bSec">Przekrój</button>
    </div>
   </section>
 
@@ -123,13 +145,14 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
 <script>
 const SCRIPT_URL='https://script.google.com/macros/s/AKfycbyJ7ZhbZHmqYTuP6iS0IBXNNe5PdzGdc8m2rFnmPYUgMDjxukFY5NOamRluxhwUHVqWhw/exec';
-const BUILD='v11';
+const BUILD='v12';
 const DRIVE_KEY=''; // <- wklej tu klucz API Google (Drive API). Puste = zawsze przez skrypt
 const S=0.001, $=id=>document.getElementById(id);
 
 let anim=null,cubeRen,cubeScene,cubeCam,cubeZones=[],cubeHover=null;
 let labEls=[],dimGroup=null,dimGroups=[];
 let scene,cam,ren,ctl,group,boards=[];
+let camP,camO,orthoOn=false,secOn=false,secAx='z',secFlip=false,secPlane=null,cabVis=[];
 let mode='project', activeCab=-1;
 let sel=-1, selSet=new Set(), selLevel='board', listCab=-2, xray=false;
 let center=null, radius=1, lastTry=null, docName='';
@@ -457,6 +480,7 @@ function matFor(col,st,isWall){
     polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1
   });
   if(st==='x'){m.transparent=true;m.opacity=.22;m.depthWrite=false}
+  if(secOn)m.clippingPlanes=[secPlane];
   matCache.set(k,m);
   return m;
 }
@@ -473,9 +497,13 @@ function init(){
   const v=$('view');
   scene=new THREE.Scene();
   scene.background=new THREE.Color(0xeef1f4);
-  cam=new THREE.PerspectiveCamera(40,1,.01,200);
+  camP=new THREE.PerspectiveCamera(40,1,.01,200);
+  cam=camP;
+  camO=new THREE.OrthographicCamera(-1,1,1,-1,.01,200);
+  secPlane=new THREE.Plane(new THREE.Vector3(0,0,-1),0);
   ren=new THREE.WebGLRenderer({antialias:true});
   ren.setPixelRatio(Math.min(devicePixelRatio,1.5));
+  ren.localClippingEnabled=true;
   v.appendChild(ren.domElement);
 
   ctl=new THREE.OrbitControls(cam,ren.domElement);
@@ -532,8 +560,89 @@ function resize(){
   if(!w||!h)return;
   viewW=w;viewH=h;
   ren.setSize(w,h);
-  cam.aspect=w/h;
-  cam.updateProjectionMatrix();
+  camP.aspect=w/h;
+  camP.updateProjectionMatrix();
+  fitOrtho();
+  need();
+}
+
+function fitOrtho(){
+  if(!camO)return;
+  const asp=(viewW/viewH)||1;
+  const h=radius*1.15*Math.max(1,1/asp);
+  camO.top=h;camO.bottom=-h;camO.left=-h*asp;camO.right=h*asp;
+  camO.updateProjectionMatrix();
+}
+function setOrtho(on){
+  if(on===orthoOn)return;
+  orthoOn=on;
+  const dst=on?camO:camP;
+  dst.position.copy(cam.position);
+  dst.up.copy(cam.up);
+  dst.near=cam.near;dst.far=cam.far;
+  cam=dst;
+  ctl.object=dst;
+  if(on){
+    ctl.enableRotate=false;
+    ctl.touches={ONE:THREE.TOUCH.PAN,TWO:THREE.TOUCH.DOLLY_PAN};
+    ctl.mouseButtons={LEFT:THREE.MOUSE.PAN,MIDDLE:THREE.MOUSE.DOLLY,RIGHT:THREE.MOUSE.PAN};
+    ctl.minZoom=.2;ctl.maxZoom=40;
+  }else{
+    ctl.enableRotate=true;
+    ctl.touches={ONE:THREE.TOUCH.ROTATE,TWO:THREE.TOUCH.DOLLY_PAN};
+    ctl.mouseButtons={LEFT:THREE.MOUSE.ROTATE,MIDDLE:THREE.MOUSE.DOLLY,RIGHT:THREE.MOUSE.PAN};
+  }
+  $('bOrtho').classList.toggle('on',on);
+  refresh();
+  if(boards.length){
+    const dv=cam.position.clone().sub(ctl.target);
+    flyTo(dv.lengthSq()>1e-9?dv:dirForView('front'));
+  }
+  need();
+}
+
+// ---- przekrój: płaszczyzna tnąca, zachowuje stronę "współrzędna <= s" (po odwróceniu ">= s") ----
+function secBounds(){
+  const bx=new THREE.Box3();
+  boards.forEach(b=>{if(b.mesh&&(mode==='project'||(b.cab||0)===activeCab))bx.union(boxOfBoard(b,false))});
+  return bx;
+}
+function secRange(reset){
+  const bx=secBounds();
+  if(bx.isEmpty())return;
+  const lo=Math.floor(bx.min[secAx]/S),hi=Math.ceil(bx.max[secAx]/S),sl=$('secSl');
+  sl.min=lo;sl.max=hi;sl.step=1;
+  if(reset||+sl.value<lo||+sl.value>hi)sl.value=Math.round((lo+hi)/2);
+  secUpdate();
+}
+function secUpdate(){
+  const sl=$('secSl'),s=+sl.value;
+  $('secVal').textContent=(s-(+sl.min))+' mm';
+  secPlane.normal.set(0,0,0);
+  secPlane.normal[secAx]=secFlip?1:-1;
+  secPlane.constant=secFlip?-s*S:s*S;
+  need();
+}
+function secViewDir(){
+  const v=new THREE.Vector3();
+  v[secAx]=secFlip?-1:1;
+  return v;
+}
+function applyClip(){
+  const pl=secOn?[secPlane]:null;
+  const set=m=>{m.clippingPlanes=pl;m.needsUpdate=true};
+  matCache.forEach(set);
+  if(edgeMats){set(edgeMats.n);set(edgeMats.s)}
+}
+function toggleSection(on){
+  secOn=on;
+  $('bSec').classList.toggle('on',on);
+  $('secbar').hidden=!on;
+  applyClip();
+  if(on&&boards.length){
+    secRange(true);
+    flyTo(secViewDir());
+  }
   need();
 }
 
@@ -600,6 +709,7 @@ function build(list,label){
   makeAnnotations(list.cabs&&list.cabs.length?list.cabs:[{name:label}]);
   syncModeUI();
   recalcBoundsAndCamera('iso',true);
+  if(secOn)toggleSection(false);
   refresh();
 }
 
@@ -641,10 +751,11 @@ function dirForView(n){
 function flyTo(dv){
   dv=dv.clone().normalize();
   if(Math.abs(dv.y)>0.999){dv.z+=0.001;dv.normalize()}
-  const dist=radius/Math.sin(THREE.MathUtils.degToRad(cam.fov/2))*1.05;
+  const dist=radius/Math.sin(THREE.MathUtils.degToRad(camP.fov/2))*1.05;
   cam.near=Math.max(dist/100,0.01);
   cam.far=Math.max(dist*100,100);
   cam.updateProjectionMatrix();
+  if(orthoOn){camO.zoom=1;fitOrtho()}
   const d0=Math.max(cam.position.distanceTo(ctl.target),0.05);
   const from=cam.position.clone().sub(ctl.target);
   if(from.lengthSq()<1e-9)from.set(1,.8,1);
@@ -748,10 +859,11 @@ function renderCube(){
 }
 function setView(n){
   const dv=dirForView(n);
-  const dist=radius/Math.sin(THREE.MathUtils.degToRad(cam.fov/2))*1.05;
+  const dist=radius/Math.sin(THREE.MathUtils.degToRad(camP.fov/2))*1.05;
   cam.near=Math.max(dist/100,0.01);
   cam.far=Math.max(dist*100,100);
   cam.updateProjectionMatrix();
+  if(orthoOn){camO.zoom=1;fitOrtho()}
   cam.position.copy(center).addScaledVector(dv,dist);
   ctl.target.copy(center);
   ctl.update();
@@ -773,14 +885,15 @@ function clearLabs(){
 function shouldShowCabDims(ci){
   if(exVal>0)return false;
   if(mode==='cabinet')return ci===activeCab;
+  if(orthoOn)return !!cabVis[ci];
   return sel>=0&&!!boards[sel]&&(boards[sel].cab||0)===ci;
 }
-function addLab(text,pos,cls,ci){
+function addLab(text,pos,cls,ci,ax){
   const el=document.createElement('div');
   el.className='lab '+cls;
   el.textContent=text;
   $('labs').appendChild(el);
-  labEls.push({el,pos,dim:cls==='dim',cab:ci,vis:false});
+  labEls.push({el,pos,dim:cls==='dim',cab:ci,ax:ax||null,vis:false});
 }
 function dimLine(ca,cb,a,b,perp,tk,ci){
   const t=perp.clone().multiplyScalar(tk);
@@ -791,7 +904,7 @@ function dimLine(ca,cb,a,b,perp,tk,ci){
   );
   l.renderOrder=10;
   dimGroups[ci].add(l);
-  addLab(String(Math.round(a.distanceTo(b)/S)),a.clone().add(b).multiplyScalar(.5),'dim',ci);
+  addLab(String(Math.round(a.distanceTo(b)/S)),a.clone().add(b).multiplyScalar(.5),'dim',ci,b.clone().sub(a).normalize());
 }
 function makeAnnotations(cl){
   const names={},seen={};
@@ -820,10 +933,15 @@ function makeAnnotations(cl){
     dimLine(v3(x1,y0,z0),v3(x1,y0,z1),v3(x1+off,y0,z0),v3(x1+off,y0,z1),v3(0,1,0),tk,ci);
   });
 }
-const _lp=new THREE.Vector3();
+const _lp=new THREE.Vector3(),_vd=new THREE.Vector3();
 function updateLabs(){
   for(const l of labEls){
     if(!shouldShowCabDims(l.cab)){
+      if(l.vis){l.el.style.display='none';l.vis=false}
+      continue;
+    }
+    _vd.copy(cam.position).sub(ctl.target).normalize();
+    if(l.ax&&Math.abs(l.ax.dot(_vd))>0.97){      // wymiar wzdłuż osi widzenia: zlewa się w punkt
       if(l.vis){l.el.style.display='none';l.vis=false}
       continue;
     }
@@ -873,6 +991,7 @@ function exitCabinetEditor(){
 }
 
 function syncModeUI(){
+  if(secOn)secRange(false);
   const isCab=mode==='cabinet';
   const pill=$('modePill');
   pill.textContent=isCab?'Tryb: Edytor szafki':'Tryb: Projekt';
@@ -963,6 +1082,9 @@ function refresh(){
     }
   });
 
+  cabVis=[];
+  boards.forEach(b=>{if(b.mesh.visible&&!b.wall)cabVis[b.cab||0]=true});
+
   document.querySelectorAll('#list button[data-i]').forEach(el=>{
     const i=+el.dataset.i;
     const b=boards[i];
@@ -992,7 +1114,8 @@ function pick(e){
   const ndc=new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);
   const rc=new THREE.Raycaster();
   rc.setFromCamera(ndc,cam);
-  const h=rc.intersectObjects(group.children.filter(o=>o.visible),false)[0];
+  const hs=rc.intersectObjects(group.children.filter(o=>o.visible),false);
+  const h=secOn?hs.find(x=>secPlane.distanceToPoint(x.point)>=0):hs[0];
   if(h)select(h.object.userData.i);
   else{clearSel();refresh()}
 }
@@ -1350,6 +1473,18 @@ if(!libsOk){
       recalcBoundsAndCamera('iso',false);
     };
     $('ex').oninput=applyExplode;
+    $('bOrtho').onclick=()=>setOrtho(!orthoOn);
+    $('bSec').onclick=()=>boards.length&&toggleSection(!secOn);
+    $('secSl').oninput=secUpdate;
+    $('bFlip').onclick=()=>{secFlip=!secFlip;secUpdate();flyTo(secViewDir())};
+    document.querySelectorAll('#secAx button').forEach(b=>{
+      b.onclick=()=>{
+        secAx=b.dataset.ax;
+        document.querySelectorAll('#secAx button').forEach(x=>x.classList.toggle('on',x===b));
+        secRange(true);
+        flyTo(secViewDir());
+      };
+    });
     $('cFr').onchange=()=>{
       if($('cFr').checked&&sel>=0&&boards[sel].fr)clearSel();
       refresh();
