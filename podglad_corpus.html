@@ -122,7 +122,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
 <script>
-const SCRIPT_URL='https://script.google.com/macros/s/AKfycbxWHssaSNJmvjwMX8tACLOZdROti_ylwvE7x8E5xup3yOYeZvtjFLXG192LrtXEWP84yg/exec';
+const SCRIPT_URL='https://script.google.com/macros/s/AKfycbwDO63NJKIXBcnFpnXi99roa2wQyQ49JSE0kGle8usKj_m5tM3GOPUnZ3s8bXmFcZjfYg/exec';
 const DRIVE_KEY=''; // <- wklej tu klucz API Google (Drive API). Puste = zawsze przez skrypt
 const S=0.001, $=id=>document.getElementById(id);
 
@@ -1150,7 +1150,7 @@ async function fetchViaScript(id,signal){
   const j=await r.json();
   if(j.error)throw new Error(j.error);
   if(!j.base64)throw new Error('odpowiedź skryptu nie zawiera danych base64');
-  return {u8:b64ToU8(j.base64),name:j.name||'projekt.s3d'};
+  return {u8:b64ToU8(j.base64),name:j.name||'projekt.s3d',info:j.src?(j.src+' '+j.ms+' ms'+(j.detail?' ('+j.detail+')':'')):''};
 }
 async function loadById(id){
   showLoader('Ładowanie projektu z Dysku Google…','Identyfikator pliku: '+id);
@@ -1175,7 +1175,7 @@ async function loadById(id){
     console.log('Pobieranie ('+how+'): '+((performance.now()-t0)/1000).toFixed(1)+' s, '+Math.round(res.u8.length/1024)+' KB');
     const secs=((performance.now()-t0)/1000).toFixed(1);
     await loadBytes(res.u8,res.name);
-    if(boards.length){docName+=' ['+how+', '+secs+' s, '+Math.round(res.u8.length/1024)+' KB'+(why?'; Dysk: '+why:'')+']';syncModeUI()}
+    if(boards.length){docName+=' ['+how+', '+secs+' s, '+Math.round(res.u8.length/1024)+' KB'+(why?'; Dysk: '+why:'')+(res.info?'; skrypt: '+res.info:'')+']';syncModeUI()}
   }catch(err){
     clearTimeout(to);
     const reason=err.name==='AbortError'?'przekroczono czas oczekiwania':(err.message||String(err));
