@@ -123,6 +123,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
 <script>
 const SCRIPT_URL='https://script.google.com/macros/s/AKfycbyJ7ZhbZHmqYTuP6iS0IBXNNe5PdzGdc8m2rFnmPYUgMDjxukFY5NOamRluxhwUHVqWhw/exec';
+const BUILD='v5 – łuk wew. PTARSM';
 const DRIVE_KEY=''; // <- wklej tu klucz API Google (Drive API). Puste = zawsze przez skrypt
 const S=0.001, $=id=>document.getElementById(id);
 
@@ -185,7 +186,7 @@ function arcPoints(p0,p1,rad,sm,seg){
   if(ch<1e-6)return [];
   const r=Math.max(Math.abs(rad),ch/2);
   const h=Math.sqrt(Math.max(0,r*r-ch*ch/4));
-  const side=sm<0?-1:1;                       // sm=1: środek po lewej stronie kierunku jazdy
+  const side=sm<=0?-1:1;                      // PTARSM=1: środek po lewej stronie kierunku jazdy, 0: po prawej
   const cx=(p0.x+p1.x)/2+side*(-dz/ch)*h;
   const cz=(p0.z+p1.z)/2+side*(dx/ch)*h;
   const a0=Math.atan2(p0.z-cz,p0.x-cx),a1=Math.atan2(p1.z-cz,p1.x-cx);
@@ -1221,7 +1222,7 @@ async function loadById(id){
     console.log('Pobieranie ('+how+'): '+((performance.now()-t0)/1000).toFixed(1)+' s, '+Math.round(res.u8.length/1024)+' KB');
     const secs=((performance.now()-t0)/1000).toFixed(1);
     await loadBytes(res.u8,res.name);
-    if(boards.length){docName+=' ['+how+', '+secs+' s, '+Math.round(res.u8.length/1024)+' KB'+(why?'; Dysk: '+why:'')+(res.info?'; skrypt: '+res.info:'')+'; przetwarzanie '+(procMs/1000).toFixed(1)+' s]';syncModeUI()}
+    if(boards.length){docName+=' ['+how+', '+secs+' s, '+Math.round(res.u8.length/1024)+' KB'+(why?'; Dysk: '+why:'')+(res.info?'; skrypt: '+res.info:'')+'; przetwarzanie '+(procMs/1000).toFixed(1)+' s; '+BUILD+']';syncModeUI()}
   }catch(err){
     clearTimeout(to);
     const reason=err.name==='AbortError'?'przekroczono czas oczekiwania':(err.message||String(err));
