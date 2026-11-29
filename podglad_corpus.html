@@ -123,7 +123,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
 <script>
 const SCRIPT_URL='https://script.google.com/macros/s/AKfycbyJ7ZhbZHmqYTuP6iS0IBXNNe5PdzGdc8m2rFnmPYUgMDjxukFY5NOamRluxhwUHVqWhw/exec';
-const BUILD='v9';
+const BUILD='v10';
 const DRIVE_KEY=''; // <- wklej tu klucz API Google (Drive API). Puste = zawsze przez skrypt
 const S=0.001, $=id=>document.getElementById(id);
 
@@ -262,12 +262,22 @@ function areaOf(pts){
 
 // zewnętrzny kontur + otwory
 function splitOutlineAndHoles(curves){
-  const outer=curves.find(c=>c.id===-1&&c.pts.length>=3);
-  if(!outer)return null;
-  const ob=bboxOf(outer.pts),oa=areaOf(outer.pts),T=1;
+  const outerC=curves.find(c=>c.id===-1&&c.pts.length>=3);
+  if(!outerC)return null;
+  const outer=outerC.pts;
+  const ob=bboxOf(outer),oa=areaOf(outer),T=1;
   const holes=[];
+  let back=null;
   for(const c of curves){
-    if(c===outer||c.id<0||c.open||c.pts.length<3)continue;
+    if(c===outerC||c.id<0||c.open||c.pts.length<3)continue;
+    // krzywa na innej głębokości niż kontur to druga powierzchnia płyty (np. ścięta krawędź), a nie otwór
+    if(Math.abs(c.depth-outerC.depth)>0.5){
+      if(!back&&c.pts.length===outer.length){
+        const same=c.pts.every((q,i)=>Math.hypot(q.x-outer[i].x,q.z-outer[i].z)<0.01);
+        if(!same)back={pts:c.pts,depth:c.depth};
+      }
+      continue;
+    }
     const b=bboxOf(c.pts),a=areaOf(c.pts);
     if(a<1)continue;
     // kopia konturu (np. "qq" w Front/Panel) - to nie otwór
@@ -276,13 +286,45 @@ function splitOutlineAndHoles(curves){
     if(b.minX<ob.minX-T||b.maxX>ob.maxX+T||b.minZ<ob.minZ-T||b.maxZ>ob.maxZ+T)continue;
     holes.push(c.pts);
   }
-  return {outer:outer.pts,holes};
+  return {outer,holes,back,outerDepth:outerC.depth};
 }
 
 function hasCustomContour(pts){
   if(pts.length<4)return false;
   const b=bboxOf(pts);
   return (b.maxX-b.minX)>=10||(b.maxZ-b.minZ)>=10;
+}
+
+// Bryła między dwiema powierzchniami o tej samej liczbie punktów (głębokość rośnie: sm0 -> +X, sm1 -> +Z, sm2 -> +Y)
+function loftTwoSurfaces(A,B,dA,dB,toUV,T,sm){
+  const n=A.length;
+  const d0=Math.min(dA,dB);
+  const zOf=dep=>(sm===0?(T/2-(dep-d0)):((dep-d0)-T/2))*S;
+  let ca=A.map(toUV),cb=B.map(toUV),za=zOf(dA),zb=zOf(dB);
+  const sArea=c=>{let s=0;for(let i=0;i<c.length;i++){const a=c[i],b=c[(i+1)%c.length];s+=a.x*b.y-b.x*a.y}return s};
+  if(sArea(ca)<0){ca.reverse();cb.reverse()}            // kontur przeciwnie do ruchu wskazówek zegara
+  let lo=ca,zl=za,hi=cb,zh=zb;
+  if(za>zb){lo=cb;zl=zb;hi=ca;zh=za}                    // lo = powierzchnia o mniejszym z
+  const tri=THREE.ShapeUtils.triangulateShape(ca.slice(),[]);
+  if(!tri.length)return null;
+  const P=[];
+  const v=(c,z)=>P.push(c.x,c.y,z);
+  const ar=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(c.x-a.x)*(b.y-a.y);
+  for(const f of tri){                                   // górna podstawa: normalna +z (CCW), dolna: -z (CW)
+    let [a,b,c]=f;
+    if(ar(hi[a],hi[b],hi[c])<0){const q=b;b=c;c=q}
+    v(hi[a],zh);v(hi[b],zh);v(hi[c],zh);
+    v(lo[a],zl);v(lo[c],zl);v(lo[b],zl);
+  }
+  for(let i=0;i<n;i++){                                  // ściany boczne, normalne na zewnątrz
+    const j=(i+1)%n;
+    v(lo[i],zl);v(lo[j],zl);v(hi[j],zh);
+    v(lo[i],zl);v(hi[j],zh);v(hi[i],zh);
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));
+  g.computeVertexNormals();
+  return g;
 }
 
 function makeCutoutGeometry(d){
@@ -309,6 +351,11 @@ function makeCutoutGeometry(d){
     const W=d.s[0],H=d.s[1];T=d.s[2];
     toUV=p=>new THREE.Vector2((((p.z-b.minZ)/spanZ)*W-W/2)*S,(((p.x-b.minX)/spanX)*H-H/2)*S);
     post=g=>g;
+  }
+  // płyta z dwiema różnymi krzywymi (np. ścięta krawędź): bryła rozpięta między powierzchniami
+  if(cs.back&&!cs.holes.length&&Math.abs(Math.abs(cs.back.depth-cs.outerDepth)-T)<0.6){
+    const g2=loftTwoSurfaces(cs.outer,cs.back.pts,cs.outerDepth,cs.back.depth,toUV,T,d.sm);
+    if(g2){post(g2);g2.computeBoundingBox();return g2}
   }
   const shape=new THREE.Shape(cs.outer.map(toUV));
   cs.holes.forEach(h=>shape.holes.push(new THREE.Path(h.map(toUV))));
