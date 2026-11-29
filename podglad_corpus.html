@@ -127,7 +127,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
 <script>
 const SCRIPT_URL='https://script.google.com/macros/s/AKfycbyJ7ZhbZHmqYTuP6iS0IBXNNe5PdzGdc8m2rFnmPYUgMDjxukFY5NOamRluxhwUHVqWhw/exec';
-const BUILD='v11.6';
+const BUILD='v11.7';
 const DRIVE_KEY=''; // <- wklej tu klucz API Google (Drive API). Puste = zawsze przez skrypt
 const S=0.001, $=id=>document.getElementById(id);
 
@@ -1174,6 +1174,26 @@ function parseCorpus(text){
       if(!close&&!self){
         const endTag='</'+tag+'>';
         const endIdx=text.indexOf(endTag,re.lastIndex);
+        if(tag==='POTROSNI'&&endIdx>0){
+          // Tip-on / Servo wstawione jako okucie (POTITEM) - pozycja w MODEL (hex): 3 liczby po "xyz"
+          const top=stack[stack.length-1];
+          if(top&&!top.skip){
+            const blk=text.slice(re.lastIndex,endIdx);
+            const pr=/<POTITEM\b[^>]*?\bNAZIV="(TIPON|SERVO)_OZNACZENIE"[^>]*?\bMODEL="([0-9A-Fa-f]+)"/g;
+            let q;
+            while((q=pr.exec(blk))){
+              const h=q[2];
+              let i=-1;
+              do{i=h.indexOf('0378797A',i+1)}while(i>=0&&i%2);
+              if(i<0||h.length<i+32)continue;
+              const dv=new DataView(new ArrayBuffer(12));
+              for(let k=0;k<12;k++)dv.setUint8(k,parseInt(h.substr(i+8+k*2,2),16));
+              const px=dv.getFloat32(0,true)*1000,py=dv.getFloat32(4,true)*1000,pz=dv.getFloat32(8,true)*1000;
+              const isT=q[1]==='TIPON';
+              out.push({marker:true,text:isT?'TIP-ON':'SERVO',cab:top.cab,M:top.M.toArray(),c:[px+130,py+(isT?50:39.5),pz+1.5]});
+            }
+          }
+        }
         if(endIdx>=0)re.lastIndex=endIdx+endTag.length;
       }
       continue;
