@@ -123,7 +123,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
 <script>
 const SCRIPT_URL='https://script.google.com/macros/s/AKfycbyJ7ZhbZHmqYTuP6iS0IBXNNe5PdzGdc8m2rFnmPYUgMDjxukFY5NOamRluxhwUHVqWhw/exec';
-const BUILD='v7';
+const BUILD='v8';
 const DRIVE_KEY=''; // <- wklej tu klucz API Google (Drive API). Puste = zawsze przez skrypt
 const S=0.001, $=id=>document.getElementById(id);
 
@@ -324,32 +324,46 @@ function makeCutoutGeometry(d){
 function hashStr(s){let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;return (h>>>0).toString(36)}
 
 
-// Element "wyciągnięty": profil z widoku z góry (CURVE=-1) + ta sama krzywa na innej głębokości (CURVE=0) = wysokość.
-// Układ (wyprowadzony z plików Gieta_D_Lewa/Prawa; ZKUT=90): bez DKUT: X = DXPOS - PTX, Z = DZPOS - PTZ, Y = DYPOS + głębokość.
+// Element "wyciągnięty": przekrój (CURVE=-1) + ta sama krzywa na innej głębokości (CURVE=0) = długość/wysokość.
+// Układ lokalny formatki: u = głębokość krzywej (oś X formatki), PTX -> oś Y, PTZ -> oś Z (Z = DZPOS - PTZ).
+// Wyprowadzone z plików Gieta_D_Lewa/Prawa (ZKUT=90, DKUT=0/90) oraz E9_D_3DRW_zobal (bez obrotów).
 function makeLoft(d){
   if(d.shape==='cyl'||!d.curveData||!d.ad)return null;
   const a=d.ad;
-  if(a.sm!==0||a.xkut||Math.abs(a.zkut-90)>1e-6)return null;
+  if(a.sm!==0||a.xkut)return null;
+  const rot=Math.abs(a.zkut-90)<1e-6?'z90':(Math.abs(a.zkut)<1e-6&&!a.dkut?'none':null);
+  if(!rot)return null;
   const curves=parseCurves(d.curveData);
   const outer=curves.find(c=>c.id===-1&&c.pts.length>=3);
   if(!outer||areaOf(outer.pts)<1)return null;
-  let height=0;
+  let len=0,hasCopy=false;
   for(const c of curves){
     if(c===outer||c.id<0||c.open||c.pts.length!==outer.pts.length)continue;
-    const same=c.pts.every((q,i)=>Math.hypot(q.x-outer.pts[i].x,q.z-outer.pts[i].z)<0.5);
-    const h=Math.abs(c.depth-outer.depth);
-    if(same&&h>1)height=Math.max(height,h);
+    if(!c.pts.every((q,i)=>Math.hypot(q.x-outer.pts[i].x,q.z-outer.pts[i].z)<0.5))continue;
+    hasCopy=true;
+    len=Math.max(len,Math.abs(c.depth-outer.depth));
   }
-  if(!height)return null;
-  // DKUT: obrót wokół osi pionowej wokół punktu zaczepienia (sprawdzone dla 0 i 90)
-  const th=(a.dkut||0)*Math.PI/180,cs=Math.cos(th),sn=Math.sin(th);
-  const shape=new THREE.Shape(outer.pts.map(p=>{
-    const X=-p.x,Z=-p.z;
-    return new THREE.Vector2((a.x+X*cs+Z*sn)*S,-(a.z-X*sn+Z*cs)*S);
-  }));
-  const geo=new THREE.ExtrudeGeometry(shape,{depth:height*S,bevelEnabled:false});
-  geo.rotateX(-Math.PI/2);
-  geo.translate(0,(a.y+Math.min(outer.depth,outer.depth))*S,0);
+  // długość z zmiennej DULJINA=SELF.SIRINA (szerokość elementu), gdy krzywa nie niesie głębokości
+  if(len<=1&&hasCopy&&/DULJINA=SELF\.SIRINA/i.test(d.curveData)&&d.esir>1)len=d.esir;
+  if(len<=1)return null;
+  let geo;
+  if(rot==='z90'){
+    // DKUT: obrót wokół osi pionowej wokół punktu zaczepienia (sprawdzone dla 0 i 90)
+    const th=(a.dkut||0)*Math.PI/180,cs=Math.cos(th),sn=Math.sin(th);
+    const shape=new THREE.Shape(outer.pts.map(p=>{
+      const X=-p.x,Z=-p.z;
+      return new THREE.Vector2((a.x+X*cs+Z*sn)*S,-(a.z-X*sn+Z*cs)*S);
+    }));
+    geo=new THREE.ExtrudeGeometry(shape,{depth:len*S,bevelEnabled:false});
+    geo.rotateX(-Math.PI/2);
+    geo.translate(0,(a.y+outer.depth)*S,0);
+  }else{
+    // przekrój w płaszczyźnie (Y,Z), wyciągnięty wzdłuż X
+    const shape=new THREE.Shape(outer.pts.map(p=>new THREE.Vector2(-(a.z-p.z)*S,(a.y+p.x)*S)));
+    geo=new THREE.ExtrudeGeometry(shape,{depth:len*S,bevelEnabled:false});
+    geo.rotateY(Math.PI/2);
+    geo.translate((a.x+outer.depth)*S,0,0);
+  }
   geo.computeBoundingBox();
   const bb=geo.boundingBox.clone(),c=bb.getCenter(new THREE.Vector3()),sz=bb.getSize(new THREE.Vector3());
   geo.translate(-c.x,-c.y,-c.z);
@@ -1084,6 +1098,7 @@ function parseCorpus(text){
         fr:!!((par&&par.fr)||/fronta/i.test(a.ECLAS||'')||a.ETIPE==='7'),
         wall:isWall,
         tp:a.ETIPE||'',
+        sir:num(a.ESIRINA),
         skip:false
       };
       if(tag==='ELM'&&(a.ETIPE==='16'||/nozka|nóżk/i.test(nm))){
@@ -1121,6 +1136,7 @@ function parseCorpus(text){
         s,
         sm,
         tip:Math.round(num(a.TIPDASKE)),
+        esir:f.sir||0,
         ad:{x,y,z,sm,xkut:num(a.XKUT),zkut:num(a.ZKUT),dkut:num(a.DKUT)},
         curveData:'',
         M:f.M.toArray()
