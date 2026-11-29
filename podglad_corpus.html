@@ -49,6 +49,8 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 #labs{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:2}
 .lab{position:absolute;transform:translate(-50%,-50%);pointer-events:none;white-space:pre;text-align:center;font-weight:700;border-radius:6px;padding:3px 7px;display:none}
 .lab.cab{background:#10151a;color:#fff;font-size:13px;line-height:1.25}
+.lab.mk{background:transparent;font-size:13px;font-weight:800;letter-spacing:.5px;padding:0;text-shadow:-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff,1px 1px 0 #fff}
+.lab.mk.tip{color:#7b2cbf}.lab.mk.srv{color:#d35400}
 .lab.dim{background:#fff;color:#d00000;border:1.5px solid #d00000;font-size:12px;padding:1px 5px}
 #loader{position:fixed;inset:0;z-index:20;background:rgba(255,255,255,.95);display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px;font-weight:700;font-size:21px}
 #loader.show{display:flex}
@@ -106,6 +108,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
     <label class="chk"><input type="checkbox" id="cFr">Ukryj fronty</label>
     <label class="chk"><input type="checkbox" id="cWa">Ukryj ściany</label>
     <label class="chk"><input type="checkbox" id="cOr" checked>Otwieranie</label>
+    <label class="chk"><input type="checkbox" id="cMk" checked>Tip-on / Servo</label>
     <button id="bX">Przezroczystość</button>
     <button id="bAll">Pokaż wszystko</button>
    </div>
@@ -124,7 +127,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
 <script>
 const SCRIPT_URL='https://script.google.com/macros/s/AKfycbyJ7ZhbZHmqYTuP6iS0IBXNNe5PdzGdc8m2rFnmPYUgMDjxukFY5NOamRluxhwUHVqWhw/exec';
-const BUILD='v11.2';
+const BUILD='v11.3';
 const DRIVE_KEY=''; // <- wklej tu klucz API Google (Drive API). Puste = zawsze przez skrypt
 const S=0.001, $=id=>document.getElementById(id);
 
@@ -569,6 +572,16 @@ function build(list,label){
   const totalCount=list.length;
 
   list.forEach((d,i)=>{
+    if(d.marker){
+      const Mm=new THREE.Matrix4();Mm.fromArray(d.M);
+      const pos=new THREE.Vector3(...d.c).applyMatrix4(Mm).multiplyScalar(S);
+      const el=document.createElement('div');
+      el.className='lab mk '+(d.text==='SERVO'?'srv':'tip');
+      el.textContent=d.text;
+      $('labs').appendChild(el);
+      labEls.push({el,pos,mk:true,cab:d.cab||0,vis:false});
+      return;
+    }
     if(d.orient){
       const cs=parseCurves(d.curveData).filter(c=>c.pts.length>=2);
       const P=[];
@@ -849,8 +862,22 @@ function makeAnnotations(cl){
   });
 }
 const _lp=new THREE.Vector3();
+const _mp=new THREE.Vector3();
 function updateLabs(){
+  const mkOn=$('cMk').checked&&!$('cFr').checked;
   for(const l of labEls){
+    if(l.mk){
+      let ok=mkOn&&(mode==='project'||l.cab===activeCab);
+      if(ok){
+        _mp.copy(l.pos).sub(center).multiplyScalar(1+exVal/100*0.9).add(center).project(cam);
+        ok=_mp.z<1;
+      }
+      if(!ok){if(l.vis){l.el.style.display='none';l.vis=false}continue}
+      if(!l.vis){l.el.style.display='block';l.vis=true}
+      l.el.style.left=((_mp.x+1)/2*viewW)+'px';
+      l.el.style.top=((1-_mp.y)/2*viewH)+'px';
+      continue;
+    }
     if(!shouldShowCabDims(l.cab)){
       if(l.vis){l.el.style.display='none';l.vis=false}
       continue;
@@ -1180,6 +1207,11 @@ function parseCorpus(text){
         sir:num(a.ESIRINA),
         skip:false
       };
+      const mkm=/^(TIPON|SERVO)_OZNACZENIE/i.exec(nm);
+      if(mkm&&!self){
+        out.push({marker:true,text:/^TIPON/i.test(mkm[1])?'TIP-ON':'SERVO',cab:f.cab,M:M.toArray(),
+          c:[num(a.ESIRINA)/2,num(a.EVISINA)/2,0]});
+      }
       if(tag==='ELM'&&(a.ETIPE==='16'||/nozka|nóżk/i.test(nm))){
         const r=25,h=num(a.EVISINA,100);
         out.push({
@@ -1393,6 +1425,7 @@ if(!libsOk){
       refresh();
     };
     $('cOr').onchange=refresh;
+    $('cMk').onchange=need;
     $('cWa').onchange=()=>{
       if($('cWa').checked&&sel>=0&&boards[sel].wall)clearSel();
       refresh();
