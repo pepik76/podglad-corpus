@@ -127,7 +127,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
 <script>
 const SCRIPT_URL='https://script.google.com/macros/s/AKfycbyJ7ZhbZHmqYTuP6iS0IBXNNe5PdzGdc8m2rFnmPYUgMDjxukFY5NOamRluxhwUHVqWhw/exec';
-const BUILD='v11.3';
+const BUILD='v11.6';
 const DRIVE_KEY=''; // <- wklej tu klucz API Google (Drive API). Puste = zawsze przez skrypt
 const S=0.001, $=id=>document.getElementById(id);
 
@@ -574,12 +574,26 @@ function build(list,label){
   list.forEach((d,i)=>{
     if(d.marker){
       const Mm=new THREE.Matrix4();Mm.fromArray(d.M);
-      const pos=new THREE.Vector3(...d.c).applyMatrix4(Mm).multiplyScalar(S);
-      const el=document.createElement('div');
-      el.className='lab mk '+(d.text==='SERVO'?'srv':'tip');
-      el.textContent=d.text;
-      $('labs').appendChild(el);
-      labEls.push({el,pos,mk:true,cab:d.cab||0,vis:false});
+      const cv=document.createElement('canvas');cv.width=256;cv.height=64;
+      const cx=cv.getContext('2d');
+      cx.font='bold 46px Arial';cx.textAlign='center';cx.textBaseline='middle';
+      cx.lineWidth=7;cx.strokeStyle='#ffffff';cx.strokeText(d.text,128,34);
+      cx.fillStyle=d.text==='SERVO'?'#d35400':'#7b2cbf';cx.fillText(d.text,128,34);
+      const tex=new THREE.CanvasTexture(cv);
+      const mk=new THREE.Mesh(new THREE.PlaneGeometry(0.26,0.065),
+        new THREE.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,side:THREE.FrontSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));
+      const pos=new THREE.Vector3(d.c[0],d.c[1],1.5).applyMatrix4(Mm).multiplyScalar(S);
+      mk.position.copy(pos);
+      mk.quaternion.setFromRotationMatrix(Mm);
+      {  // napis zawsze poziomo (pion = oś Y świata), płaszczyzna zostaje na froncie
+        const nz=new THREE.Vector3(0,0,1).applyQuaternion(mk.quaternion).normalize();
+        if(Math.abs(nz.y)<0.9){
+          const bx=new THREE.Vector3(0,1,0).cross(nz).normalize(),by=nz.clone().cross(bx);
+          mk.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(bx,by,nz));
+        }
+      }
+      ogroup.add(mk);
+      orients.push({obj:mk,base:pos.clone(),cab:d.cab||0,mk:true});
       return;
     }
     if(d.orient){
@@ -1020,7 +1034,7 @@ function refresh(){
   });
 
   const showOr=$('cOr').checked&&!hideFr;
-  for(const o of orients)o.obj.visible=showOr&&(mode==='project'||o.cab===activeCab);
+  for(const o of orients)o.obj.visible=(o.mk?($('cMk').checked&&!hideFr):showOr)&&(mode==='project'||o.cab===activeCab);
   document.querySelectorAll('#list button[data-i]').forEach(el=>{
     const i=+el.dataset.i;
     const b=boards[i];
@@ -1425,7 +1439,7 @@ if(!libsOk){
       refresh();
     };
     $('cOr').onchange=refresh;
-    $('cMk').onchange=need;
+    $('cMk').onchange=refresh;
     $('cWa').onchange=()=>{
       if($('cWa').checked&&sel>=0&&boards[sel].wall)clearSel();
       refresh();
