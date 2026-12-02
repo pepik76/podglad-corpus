@@ -17,6 +17,8 @@ button:disabled{opacity:.42;cursor:not-allowed}
 .on{background:var(--ink);color:#fff}
 .mode-pill{padding:6px 11px;border-radius:999px;border:2px solid var(--line);font-weight:700;font-size:13px;background:#eef1f4}
 .mode-pill.cab{background:var(--hi)}
+.author{padding:6px 14px;border-radius:999px;border:2px solid var(--line);font-weight:800;font-size:15px}
+.author.dom{background:#7b2cbf;color:#fff}.author.mic{background:#e07b00;color:#fff}.author.unk{background:#e6eaee}
 #title{flex:1;min-width:140px;font-weight:700;font-size:15px;overflow:hidden;text-overflow:ellipsis}
 #stage{position:relative;flex:1;min-height:0}
 #view{position:absolute;inset:0;touch-action:none}
@@ -65,6 +67,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 <div id="app">
  <header>
   <span id="modePill" class="mode-pill">Tryb: Projekt</span>
+  <span id="author" class="author" hidden></span>
   <div id="title">Oczekiwanie na identyfikator pliku…</div>
   <button id="bEditCab" disabled>Edytor szafki</button>
   <button id="bBackProj" hidden>Wróć do projektu</button>
@@ -161,9 +164,7 @@ function makeWallHatchTexture(){
   return tex;
 }
 
-// ===== KONTUR + OTWORY (do wklejenia w miejsce sampleArcPoints / parseOutlinePoints / hasCustomContour / makeCutoutGeometry) =====
-
-// ===== KONTUR + OTWORY (do wklejenia w miejsce sampleArcPoints / parseOutlinePoints / hasCustomContour / makeCutoutGeometry) =====
+// ===== KONTUR + OTWORY =====
 
 function f32le(hex8){
   const dv=new DataView(new ArrayBuffer(4));
@@ -559,6 +560,15 @@ function colorFor(b){
   return 0xd6a96a;
 }
 
+function setAuthor(v){
+  const el=$('author');
+  if(v===17){el.textContent='Projekt: Dominika (ver 17)';el.className='author dom'}
+  else if(v===16){el.textContent='Projekt: Michał (ver 16)';el.className='author mic'}
+  else if(v){el.textContent='Projekt: ver '+v;el.className='author unk'}
+  else{el.hidden=true;return}
+  el.hidden=false;
+}
+
 function build(list,label){
   clearLabs();
   disposeScene();
@@ -645,6 +655,7 @@ function build(list,label){
   });
 
   docName=label;
+  setAuthor(list.ver);
   $('ex').value=0;
   exVal=0;
   xray=false;
@@ -1162,6 +1173,8 @@ function parseCorpus(text){
   const out=[],stack=[];
   out.cabs=[];
   let fid=0, lastAd=null;
+  const vm=/<!--\s*Ver\s*=\s*(\d+)/i.exec(text.slice(0,400))||/<(?:PROJECTFILE|ELEMENTFILE)\b[^>]*\bVER\s*=\s*"(\d+)"/i.exec(text.slice(0,2000));
+  out.ver=vm?parseInt(vm[1],10):0;
   const elmClose=/<\/ELM\s*>/.test(text);
   const re=/<(\/?)(ELEMENT|ELM|AD|KRIVULJE|ELINKS|EFVK|SELBOX|POTROSNI|RUPE|DKOTE)(?=[\s\/>])((?:"[^"]*"|[^>"])*)>/g;
   const rad=Math.PI/180;
