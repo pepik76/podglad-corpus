@@ -17,6 +17,8 @@ button:disabled{opacity:.42;cursor:not-allowed}
 .on{background:var(--ink);color:#fff}
 .mode-pill{padding:6px 11px;border-radius:999px;border:2px solid var(--line);font-weight:700;font-size:13px;background:#eef1f4}
 .mode-pill.cab{background:var(--hi)}
+.author{padding:6px 14px;border-radius:999px;border:2px solid var(--line);font-weight:800;font-size:15px}
+.author.dom{background:#7b2cbf;color:#fff}.author.mic{background:#e07b00;color:#fff}.author.unk{background:#e6eaee}
 #title{flex:1;min-width:140px;font-weight:700;font-size:15px;overflow:hidden;text-overflow:ellipsis}
 #stage{position:relative;flex:1;min-height:0}
 #view{position:absolute;inset:0;touch-action:none}
@@ -65,6 +67,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 <div id="app">
  <header>
   <span id="modePill" class="mode-pill">Tryb: Projekt</span>
+  <span id="author" class="author" hidden></span>
   <div id="title">Oczekiwanie na identyfikator pliku…</div>
   <button id="bEditCab" disabled>Edytor szafki</button>
   <button id="bBackProj" hidden>Wróć do projektu</button>
@@ -127,7 +130,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
 <script>
 const SCRIPT_URL='https://script.google.com/macros/s/AKfycbyJ7ZhbZHmqYTuP6iS0IBXNNe5PdzGdc8m2rFnmPYUgMDjxukFY5NOamRluxhwUHVqWhw/exec';
-const BUILD='v11.8';
+const BUILD='v11.9';
 const DRIVE_KEY=''; // <- wklej tu klucz API Google (Drive API). Puste = zawsze przez skrypt
 const S=0.001, $=id=>document.getElementById(id);
 
@@ -700,6 +703,16 @@ function colorFor(b){
   return 0xd6a96a;
 }
 
+// autor projektu wg wersji pliku Corpusa (jak w Podglad_desktop): 16 - Michał, 17 - Dominika
+function setAuthor(v){
+  const el=$('author');
+  if(v===17){el.textContent='Projekt: Dominika (ver 17)';el.className='author dom'}
+  else if(v===16){el.textContent='Projekt: Michał (ver 16)';el.className='author mic'}
+  else if(v){el.textContent='Projekt: ver '+v;el.className='author unk'}
+  else{el.hidden=true;return}
+  el.hidden=false;
+}
+
 function build(list,label){
   clearLabs();
   disposeScene();
@@ -786,6 +799,7 @@ function build(list,label){
   });
 
   docName=label;
+  setAuthor(list.ver);
   $('ex').value=0;
   exVal=0;
   xray=false;
@@ -1108,7 +1122,7 @@ function syncModeUI(){
     const cabTitle=boards.find(b=>(b.cab||0)===activeCab)?.parent.split(' / ')[0]||('Szafka #'+(activeCab+1));
     $('title').textContent='Edytor szafki: '+cabTitle+' ('+docName+')';
   }else{
-    $('title').textContent=(docName||'Projekt')+' — formatek: '+boards.length;
+    $('title').textContent=(docName||'Projekt')+' — formatek: '+boards.filter(isPart).length;
   }
 }
 
@@ -1210,7 +1224,7 @@ function pick(e){
   else{clearSel();refresh()}
 }
 function isPart(b){
-  return !b.wall&&!(b.shape==='cyl'||/uchwyt|nozka|nóżk|stopk|axilo/i.test((b.parent||'')+' '+(b.name||'')));
+  return b.part!==false&&!b.wall&&!(b.shape==='cyl'||/uchwyt|nozka|nóżk|stopk|axilo/i.test((b.parent||'')+' '+(b.name||'')));
 }
 function buildList(){
   const l=$('list');
@@ -1303,6 +1317,8 @@ function parseCorpus(text){
   const out=[],stack=[];
   out.cabs=[];
   let fid=0, lastAd=null;
+  const vm=/<!--\s*Ver\s*=\s*(\d+)/i.exec(text.slice(0,400))||/<(?:PROJECTFILE|ELEMENTFILE)\b[^>]*\bVER\s*=\s*"(\d+)"/i.exec(text.slice(0,2000));
+  out.ver=vm?parseInt(vm[1],10):0;
   const elmClose=/<\/ELM\s*>/.test(text);
   const re=/<(\/?)(ELEMENT|ELM|AD|KRIVULJE|ELINKS|EFVK|SELBOX|POTROSNI|RUPE|DKOTE)(?=[\s\/>])((?:"[^"]*"|[^>"])*)>/g;
   const rad=Math.PI/180;
@@ -1380,7 +1396,13 @@ function parseCorpus(text){
         wall:isWall,
         tp:a.ETIPE||'',
         sir:num(a.ESIRINA),
-        skip:false
+        skip:false,
+        // nie-formatki wg VORANI_Album (dziedziczone w dół drzewa): AGD (ETIPE 13) i zlewy (17),
+        // Dekoracja (24), model / uchwyt (16, TRuckicaElement), elementy oznaczeń (TIPON_/SERVO_OZNACZENIE)
+        agd:!!((par&&par.agd)||a.ETIPE==='13'||a.ETIPE==='17'),
+        dek:!!((par&&par.dek)||a.ETIPE==='24'),
+        mdl:!!((par&&par.mdl)||a.ETIPE==='16'||a.ECLAS==='TRuckicaElement'),
+        ozn:!!((par&&par.ozn)||/OZNACZENIE/i.test(nm))
       };
       const mkm=/^(TIPON|SERVO)_OZNACZENIE/i.exec(nm);
       if(mkm&&!self){
@@ -1429,6 +1451,8 @@ function parseCorpus(text){
         s,
         sm,
         tip:Math.round(num(a.TIPDASKE)),
+        // formatka jak PARTS w Corpusie / wykaz VORANI: bez AGD, zlewów, dekoracji, modeli, oznaczeń, płyt typu 14 i materiału „_0”
+        part:!(f.wall||f.agd||f.dek||f.mdl||f.ozn||Math.round(num(a.TIPDASKE))===14||(a.MATUID||a.MATNAME||'')==='_0'),
         esir:f.sir||0,
         ad:{x,y,z,sm,xkut:num(a.XKUT),zkut:num(a.ZKUT),dkut:num(a.DKUT)},
         curveData:'',
