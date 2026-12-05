@@ -128,7 +128,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
 <script>
 const SCRIPT_URL='https://script.google.com/macros/s/AKfycbyJ7ZhbZHmqYTuP6iS0IBXNNe5PdzGdc8m2rFnmPYUgMDjxukFY5NOamRluxhwUHVqWhw/exec';
-const BUILD='v12.0';
+const BUILD='v12.1';
 const DRIVE_KEY=''; // <- wklej tu klucz API Google (Drive API). Puste = zawsze przez skrypt
 const S=0.001, $=id=>document.getElementById(id);
 
@@ -1537,10 +1537,50 @@ async function loadBytes(u8,name){
     }
     build(list,name);
     hideLoader();
+    return true;
   }catch(err){
     showErr('Nie udało się odczytać pliku projektu',err.message||String(err),null);
+    return false;
   }
 }
+
+// ===== Pamięć projektów w telefonie (IndexedDB) =====
+// Zapisywane są bajty z serwera (spakowane) + data zmiany pliku na Dysku. Przy kolejnym otwarciu skrypt dostaje
+// &have=<data>; gdy plik się nie zmienił, odpowiada krótko {same:true} i projekt wczytuje się z pamięci.
+// Bez internetu - ostatnia zapamiętana kopia (z ostrzeżeniem w tytule). Trzymane MEM_MAX ostatnio otwieranych projektów.
+const MEM_MAX=8;
+const mem={
+  db:null,
+  open(){
+    if(!this.db)this.db=new Promise((res,rej)=>{
+      if(!window.indexedDB)return rej(new Error('brak IndexedDB'));
+      const r=indexedDB.open('podglad-corpus',1);
+      r.onupgradeneeded=()=>r.result.createObjectStore('p',{keyPath:'id'});
+      r.onsuccess=()=>res(r.result);
+      r.onerror=()=>rej(r.error);
+    });
+    return this.db;
+  },
+  async run(mode,fn){
+    const db=await this.open();
+    return new Promise((res,rej)=>{
+      const t=db.transaction('p',mode),q=fn(t.objectStore('p'));
+      t.oncomplete=()=>res(q&&q.result);
+      t.onerror=t.onabort=()=>rej(t.error);
+    });
+  },
+  get(id){return this.run('readonly',s=>s.get(id)).catch(()=>null)},
+  del(id){return this.run('readwrite',s=>s.delete(id)).catch(()=>{})},
+  async put(rec){
+    try{
+      await this.run('readwrite',s=>s.put(rec));
+      const all=await this.run('readonly',s=>s.getAll());   // najstarsze ponad limit - usuń
+      const old=all.sort((a,b)=>b.used-a.used).slice(MEM_MAX);
+      if(old.length)await this.run('readwrite',s=>{old.forEach(o=>s.delete(o.id))});
+    }catch(e){console.warn('Pamięć projektu niedostępna:',e.message||e)}
+  }
+};
+const fmtDate=ms=>{const d=new Date(+ms);return isNaN(d)?'':d.toLocaleString('pl-PL',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})};
 
 // base64 -> bajty: dekoder wbudowany w przeglądarkę (szybki), a gdy niedostępny - pętla
 async function b64ToU8(b64){
@@ -1566,20 +1606,27 @@ async function fetchDirect(id,signal){
   const u8=new Uint8Array(await r.arrayBuffer());
   return {u8,name:(await nameP)||'projekt.s3d'};
 }
-async function fetchViaScript(id,signal){
+// have = data zmiany pliku z pamięci telefonu; skrypt odpowiada {same:true}, gdy plik na Dysku jest ten sam
+// (starsza wersja skryptu nie zna "have" i zawsze przysyła cały plik - wtedy po prostu nie ma oszczędności)
+async function fetchViaScript(id,signal,have){
   const sep=SCRIPT_URL.includes('?')?'&':'?';
-  const r=await fetch(SCRIPT_URL+sep+'id='+encodeURIComponent(id),{signal});
+  const r=await fetch(SCRIPT_URL+sep+'id='+encodeURIComponent(id)+(have?'&have='+encodeURIComponent(have):''),{signal});
   if(!r.ok)throw new Error('serwer zwrócił status '+r.status);
-  const j=await r.json();
-  if(j.error)throw new Error(j.error);
+  let j;
+  try{j=await r.json()}catch(_){throw new Error('nieczytelna odpowiedź serwera')}
+  if(j.error){const e=new Error(j.error);e.fromScript=true;throw e}
+  if(j.same)return {same:true,name:j.name,updated:j.updated};
   if(!j.base64)throw new Error('odpowiedź skryptu nie zawiera danych base64');
-  return {u8:await b64ToU8(j.base64),name:j.name||'projekt.s3d',info:j.src?(j.src+' '+j.ms+' ms'+(j.detail?' ('+j.detail+')':'')):''};
+  return {u8:await b64ToU8(j.base64),name:j.name||'projekt.s3d',updated:j.updated||null,info:j.src?(j.src+' '+j.ms+' ms'+(j.detail?' ('+j.detail+')':'')):''};
 }
-async function loadById(id){
+let lastSource='';   // skąd wczytano projekt: plik / pamiec / offline (do diagnostyki)
+async function loadById(id,noMem){
   showLoader('Ładowanie projektu z Dysku Google…','Identyfikator pliku: '+id);
   const ac=new AbortController();
   const to=setTimeout(()=>ac.abort(),90000);
   const t0=performance.now();
+  const kept=noMem?null:await mem.get(id);
+  let note='';
   try{
     let res=null,how='',why='';
     if(DRIVE_KEY){
@@ -1592,15 +1639,34 @@ async function loadById(id){
     }
     if(!res){
       if(!SCRIPT_URL||!SCRIPT_URL.trim())throw new Error('brak klucza Dysku i adresu skryptu');
-      res=await fetchViaScript(id,ac.signal);how='skrypt';
+      try{
+        res=await fetchViaScript(id,ac.signal,kept&&kept.updated);how='skrypt';
+      }catch(e){
+        // brak połączenia (nie odmowa skryptu): pokaż ostatnią zapamiętaną kopię
+        if(!kept||e.fromScript)throw e;
+        console.warn('Brak połączenia, kopia z pamięci telefonu:',e.message||e);
+        res={u8:kept.u8,name:kept.name};how='offline';
+        note=' · BEZ POŁĄCZENIA – kopia z '+fmtDate(kept.updated);
+      }
+      if(res.same){
+        if(!kept)throw new Error('serwer odpowiedział „bez zmian”, a w pamięci nie ma projektu');
+        res={u8:kept.u8,name:res.name||kept.name};how='pamiec';
+      }
     }
     clearTimeout(to);
-    console.log('Pobieranie ('+how+'): '+((performance.now()-t0)/1000).toFixed(1)+' s, '+Math.round(res.u8.length/1024)+' KB');
-    await loadBytes(res.u8,res.name);
-    if(boards.length){docName+=' ['+BUILD+']';syncModeUI()}
+    lastSource=how;
+    console.log('Projekt ('+how+'): '+((performance.now()-t0)/1000).toFixed(1)+' s, '+Math.round(res.u8.length/1024)+' KB');
+    const ok=await loadBytes(res.u8,res.name);
+    // zapamiętana kopia okazała się nieczytelna - usuń i pobierz od nowa
+    if(!ok&&(how==='pamiec'||how==='offline')){await mem.del(id);if(how==='pamiec')return loadById(id,true)}
+    if(ok&&how==='skrypt'&&res.updated)mem.put({id,name:res.name,updated:res.updated,u8:res.u8,used:Date.now()});
+    if(ok&&(how==='pamiec'||how==='offline'))mem.put(Object.assign(kept,{used:Date.now()}));
+    if(boards.length){docName+=' ['+BUILD+']'+note;syncModeUI()}
   }catch(err){
     clearTimeout(to);
-    const reason=err.name==='AbortError'?'przekroczono czas oczekiwania':(err.message||String(err));
+    const reason=err.name==='AbortError'?'przekroczono czas oczekiwania'
+      :err instanceof TypeError&&/fetch|network|load failed/i.test(err.message||'')?'brak połączenia z internetem (ten projekt nie był jeszcze otwierany na tym telefonie)'
+      :(err.message||String(err));
     showErr('Nie udało się pobrać pliku',reason,()=>loadById(id));
   }
 }
