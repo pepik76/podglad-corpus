@@ -110,6 +110,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
     <label class="chk"><input type="checkbox" id="cWa">Ukryj ściany</label>
     <label class="chk"><input type="checkbox" id="cOr" checked>Otwieranie</label>
     <label class="chk"><input type="checkbox" id="cMk" checked>Tip-on / Servo</label>
+    <label class="chk"><input type="checkbox" id="cNr" checked>Numery</label>
     <button id="bX">Przezroczystość</button>
     <button id="bAll">Pokaż wszystko</button>
    </div>
@@ -128,7 +129,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
 <script>
 const SCRIPT_URL='https://script.google.com/macros/s/AKfycbxfwO6WkN0uYA4rCjrXaPvDlx7tIaPl_xMng4cmYzdXCcgYWpi8X5smLAB3ES8wLYyPFQ/exec';
-const BUILD='v12.2-test';
+const BUILD='v12.3-test';
 const DRIVE_KEY=''; // <- wklej tu klucz API Google (Drive API). Puste = zawsze przez skrypt
 const S=0.001, $=id=>document.getElementById(id);
 
@@ -820,9 +821,57 @@ function build(list,label){
   $('cWa').checked=false;
 
   makeAnnotations(list.cabs&&list.cabs.length?list.cabs:[{name:label}]);
+  makeCabNumbers(list.cabs||[]);
   syncModeUI();
   recalcBoundsAndCamera('iso',true);
   refresh();
+}
+
+// Numer szafki (jak w podglądzie 3D VORANI): jeden na szafkę, na środku jej frontów, na licu.
+// Nazwa bez litery „A”, którą Corpus dopisuje przed cyframi (A12 -> 12). Ściany i szafki bez frontów - bez numeru.
+function makeCabNumbers(cabs){
+  const byCab={};
+  for(const b of boards)if(b.fr&&!b.wall)(byCab[b.cab]||(byCab[b.cab]=[])).push(b);
+  const Mb=new THREE.Matrix4(),v=new THREE.Vector3(),used={};
+  cabs.forEach((cb,ci)=>{
+    // powtórzona nazwa szafki dostaje _2, _3… (jak VORANI_Album: ETIPE 0,2,3,4,5,15, kolejność w pliku)
+    let nm=String(cb.name||'').trim();
+    if(['0','2','3','4','5','15'].includes(cb.tp)){used[nm]=(used[nm]||0)+1;if(used[nm]>1)nm+='_'+used[nm]}
+    const nr=nm.replace(/^A(?=\d)/,'');
+    const fr=byCab[ci];
+    if(!nr||!fr||!cb.M||cb.wall||cb.tp==='12')return;
+    const Mc=new THREE.Matrix4().fromArray(cb.M),Mi=Mc.clone().invert();
+    let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity,z1=-Infinity;
+    for(const b of fr){
+      if(b.M)Mb.fromArray(b.M);else Mb.identity();
+      for(let k=0;k<8;k++){
+        v.set(b.m[0]+(k&1?b.s[0]:0),b.m[1]+(k&2?b.s[1]:0),b.m[2]+(k&4?b.s[2]:0)).applyMatrix4(Mb).applyMatrix4(Mi);
+        if(v.x<x0)x0=v.x;if(v.x>x1)x1=v.x;if(v.y<y0)y0=v.y;if(v.y>y1)y1=v.y;if(v.z>z1)z1=v.z;
+      }
+    }
+    const w=x1-x0,h=y1-y0;
+    if(!(w>=60&&h>=40))return;
+    const th=Math.max(30,Math.min(110,Math.min(w,h)*.16));   // wysokość napisu w mm
+    const cv=document.createElement('canvas'),cx=cv.getContext('2d'),fs=96;
+    cx.font='bold '+fs+'px Arial';
+    cv.width=Math.ceil(cx.measureText(nr).width+fs*.5);cv.height=Math.ceil(fs*1.3);
+    cx.font='bold '+fs+'px Arial';cx.textAlign='center';cx.textBaseline='middle';
+    cx.lineWidth=fs*.16;cx.lineJoin='round';cx.strokeStyle='#ffffff';cx.strokeText(nr,cv.width/2,cv.height/2);
+    cx.fillStyle='#1a1a1a';cx.fillText(nr,cv.width/2,cv.height/2);
+    const hh=th*1.3*S,ww=hh*cv.width/cv.height;
+    const mk=new THREE.Mesh(new THREE.PlaneGeometry(ww,hh),
+      new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(cv),transparent:true,depthWrite:false,side:THREE.FrontSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));
+    const pos=new THREE.Vector3((x0+x1)/2,(y0+y1)/2,z1+1).applyMatrix4(Mc).multiplyScalar(S);
+    mk.position.copy(pos);
+    mk.quaternion.setFromRotationMatrix(Mc);
+    const nz=new THREE.Vector3(0,0,1).applyQuaternion(mk.quaternion).normalize();
+    if(Math.abs(nz.y)<0.9){   // napis zawsze poziomo
+      const bx=new THREE.Vector3(0,1,0).cross(nz).normalize(),by=nz.clone().cross(bx);
+      mk.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(bx,by,nz));
+    }
+    ogroup.add(mk);
+    orients.push({obj:mk,base:pos.clone(),cab:ci,nr:nr});
+  });
 }
 
 const _bm=new THREE.Matrix4(), _one=new THREE.Vector3(1,1,1);
@@ -1228,7 +1277,8 @@ function refresh(){
   });
 
   const showOr=$('cOr').checked&&!hideFr;
-  for(const o of orients)o.obj.visible=(o.mk?($('cMk').checked&&!hideFr):showOr)&&(mode==='project'||o.cab===activeCab);
+  const showNr=$('cNr').checked&&!hideFr,showMk=$('cMk').checked&&!hideFr;
+  for(const o of orients)o.obj.visible=(o.nr?showNr:o.mk?showMk:showOr)&&(mode==='project'||o.cab===activeCab);
   document.querySelectorAll('#list button[data-i]').forEach(el=>{
     const i=+el.dataset.i;
     const b=boards[i];
@@ -1424,7 +1474,7 @@ function parseCorpus(text){
       const M=(par?par.M.clone():new THREE.Matrix4()).multiply(T).multiply(R);
       const nm=a.ENAME||a.NAME||a.ELNAME||(tag==='ELM'?'ELM':'Element');
       const isWall=!!((par&&par.wall)||isWallTag(a));
-      if(!par)out.cabs.push({name:nm,w:a.ESIRINA,h:a.EVISINA,d:a.EDUBINA});
+      if(!par)out.cabs.push({name:nm,w:a.ESIRINA,h:a.EVISINA,d:a.EDUBINA,M:M.toArray(),tp:a.ETIPE||'',wall:isWall});
       const f={
         name:(par?par.name+' / ':'')+nm,
         short:nm,
@@ -1731,6 +1781,7 @@ if(!libsOk){
     };
     $('cOr').onchange=refresh;
     $('cMk').onchange=refresh;
+    $('cNr').onchange=refresh;
     $('cWa').onchange=()=>{
       if($('cWa').checked&&sel>=0&&boards[sel].wall)clearSel();
       refresh();
