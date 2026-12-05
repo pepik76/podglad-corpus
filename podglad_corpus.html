@@ -706,8 +706,8 @@ function colorFor(b){
 // autor projektu wg wersji pliku Corpusa (jak w Podglad_desktop): 16 - Michał, 17 - Dominika
 function setAuthor(v){
   const el=$('author');
-  if(v===17){el.textContent='Projekt: Dominika (ver 17)';el.className='author dom'}
-  else if(v===16){el.textContent='Projekt: Michał (ver 16)';el.className='author mic'}
+  if(v===17){el.textContent='Projekt: Dominika';el.className='author dom'}
+  else if(v===16){el.textContent='Projekt: Michał';el.className='author mic'}
   else if(v){el.textContent='Projekt: ver '+v;el.className='author unk'}
   else{el.hidden=true;return}
   el.hidden=false;
