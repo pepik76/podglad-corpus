@@ -111,7 +111,6 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
     <label class="chk"><input type="checkbox" id="cOr" checked>Otwieranie</label>
     <label class="chk"><input type="checkbox" id="cMk" checked>Tip-on / Servo</label>
     <label class="chk"><input type="checkbox" id="cNr" checked>Numery</label>
-    <button id="bOpen" disabled title="Albo stuknij dwa razy w front">Otwórz fronty</button>
     <button id="bX">Przezroczystość</button>
     <button id="bAll">Pokaż wszystko</button>
    </div>
@@ -130,7 +129,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
 <script>
 const SCRIPT_URL='https://script.google.com/macros/s/AKfycbxfwO6WkN0uYA4rCjrXaPvDlx7tIaPl_xMng4cmYzdXCcgYWpi8X5smLAB3ES8wLYyPFQ/exec';
-const BUILD='v12.4-test';
+const BUILD='v12.3-test';
 const DRIVE_KEY=''; // <- wklej tu klucz API Google (Drive API). Puste = zawsze przez skrypt
 const S=0.001, $=id=>document.getElementById(id);
 
@@ -665,7 +664,7 @@ function init(){
   resize();
 
   const dom=ren.domElement, ptrs=new Set();
-  let p0=null,tap0=null;   // tap0: poprzednie stuknięcie (podwójne stuknięcie w front = otwórz / zamknij)
+  let p0=null;
   dom.addEventListener('pointerdown',e=>{
     ptrs.add(e.pointerId);
     if(ptrs.size>1||e.button!==0){p0=null;return}
@@ -676,11 +675,7 @@ function init(){
     ptrs.delete(e.pointerId);
     if(ok){
       const mv=Math.hypot(e.clientX-p0.x,e.clientY-p0.y);
-      if(mv<7&&Date.now()-p0.t<600){
-        const now=Date.now();
-        if(tap0&&now-tap0.t<400&&Math.hypot(e.clientX-tap0.x,e.clientY-tap0.y)<30&&doubleTap(e))tap0=null;
-        else{pick(e);tap0={x:e.clientX,y:e.clientY,t:now}}
-      }
+      if(mv<7&&Date.now()-p0.t<600)pick(e);
     }
     p0=null;
   });
@@ -691,7 +686,6 @@ function init(){
   (function loop(){
     requestAnimationFrame(loop);
     if(anim){stepAnim();dirty=true}
-    if(moversMoving)stepMovers();
     const moved=ctl.update();
     if(moved||dirty){
       dirty=false;
@@ -771,7 +765,7 @@ function build(list,label){
         }
       }
       ogroup.add(mk);
-      orients.push({obj:mk,base:pos.clone(),cab:d.cab||0,mk:true,gk:grpKey(d)});
+      orients.push({obj:mk,base:pos.clone(),cab:d.cab||0,mk:true});
       return;
     }
     if(d.orient){
@@ -793,7 +787,7 @@ function build(list,label){
       ln.position.copy(pos);
       ln.quaternion.setFromRotationMatrix(Mo);
       ogroup.add(ln);
-      orients.push({obj:ln,base:pos.clone(),cab:d.cab||0,gk:grpKey(d),lin:true});
+      orients.push({obj:ln,base:pos.clone(),cab:d.cab||0});
       return;
     }
     const lo=makeLoft(d);
@@ -828,96 +822,9 @@ function build(list,label){
 
   makeAnnotations(list.cabs&&list.cabs.length?list.cabs:[{name:label}]);
   makeCabNumbers(list.cabs||[]);
-  setupMovers(list.cabs||[]);
   syncModeUI();
   recalcBoundsAndCamera('iso',true);
   refresh();
-}
-
-// ---------- Otwieranie frontów (jak podgląd 3D VORANI) ----------
-// Grupa = bezpośredni podelement szafki (path[1]). Rusza się: szuflada (ETIPE 6) albo front z liniami otwierania z Corpusa.
-// Kierunek z pola „otf” frontu: 0 L, 1 P, 2 do góry, 3 w dół, 4 wysuw. Ściany, AGD (13) i blaty (8) się nie otwierają.
-const grpKey=d=>d.path&&d.path.length>=2?(d.cab||0)+'_'+d.path[1]:'';
-let movers=[],moversMoving=false,allOpen=false;
-function setupMovers(cabs){
-  movers=[];moversMoving=false;allOpen=false;
-  const G={},lin=new Set();
-  for(const o of orients)if(o.lin&&o.gk)lin.add(o.gk);
-  boards.forEach(b=>{
-    const k=grpKey(b);
-    if(!k||b.wall||['12','13','8'].includes(b.rootTp))return;
-    (G[k]||(G[k]={cab:b.cab||0,bs:[],k})).bs.push(b);
-  });
-  const Mb=new THREE.Matrix4(),v=new THREE.Vector3();
-  for(const k in G){
-    const g=G[k],cb=cabs[g.cab];
-    if(!cb||!cb.M)continue;
-    const fr=g.bs.filter(b=>b.fr),szuf=g.bs.some(b=>b.szuf);
-    if(!szuf&&!(fr.length&&lin.has(k)))continue;   // panel / okładzina - stały
-    const src=fr.length?fr:g.bs;
-    const otb=src.find(b=>b.ot!==undefined),ot=otb?otb.ot:undefined;
-    const Mc=new THREE.Matrix4().fromArray(cb.M),Mi=Mc.clone().invert();
-    let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity,z1=-Infinity;
-    for(const b of src){
-      if(b.M)Mb.fromArray(b.M);else Mb.identity();
-      for(let q=0;q<8;q++){
-        v.set(b.m[0]+(q&1?b.s[0]:0),b.m[1]+(q&2?b.s[1]:0),b.m[2]+(q&4?b.s[2]:0)).applyMatrix4(Mb).applyMatrix4(Mi);
-        if(v.x<x0)x0=v.x;if(v.x>x1)x1=v.x;if(v.y<y0)y0=v.y;if(v.y>y1)y1=v.y;if(v.z>z1)z1=v.z;
-      }
-    }
-    const typ=szuf||ot===4?'szuf':'drzwi';
-    const strona=typ==='szuf'?'':ot>=0&&ot<=3?'LPGD'[ot]
-      :/(_P\d*\b|praw)/i.test(g.bs.map(b=>b.name).join(' '))?'P':'L';
-    const p=new THREE.Vector3(typ==='drzwi'?(strona==='L'?x0:strona==='P'?x1:(x0+x1)/2):0,strona==='G'?y1:strona==='D'?y0:0,typ==='drzwi'?z1:0);
-    const mv={cab:g.cab,typ,strona,p,Mc,Mi,dz:Math.min(450,Math.max(150,num(cb.d)*.7)),t:0,cel:0,
-      bs:g.bs,os:orients.filter(o=>o.gk===k)};
-    for(const b of mv.bs){b.base0=b.base.clone();b.q0=b.mesh.quaternion.clone();b.mv=mv}
-    for(const o of mv.os){o.base0=o.base.clone();o.q0=o.obj.quaternion.clone()}
-    movers.push(mv);
-  }
-  $('bOpen').disabled=!movers.length;
-  $('bOpen').textContent='Otwórz fronty';
-}
-const _ml=new THREE.Matrix4(),_mr=new THREE.Matrix4(),_mt=new THREE.Matrix4(),_mq=new THREE.Quaternion();
-function placeMover(mv){
-  const s=mv.t*mv.t*(3-2*mv.t);
-  if(mv.typ==='szuf')_ml.makeTranslation(0,0,s*mv.dz);
-  else{
-    if(mv.strona==='G')_mr.makeRotationX(-s*Math.PI*.5);
-    else if(mv.strona==='D')_mr.makeRotationX(s*Math.PI*.5);   // klapa w dół (zmywarka)
-    else _mr.makeRotationY((mv.strona==='L'?-1:1)*s*Math.PI*.55);
-    _ml.makeTranslation(mv.p.x,mv.p.y,mv.p.z).multiply(_mr).multiply(_mt.makeTranslation(-mv.p.x,-mv.p.y,-mv.p.z));   // obrót wokół osi zawiasów
-  }
-  const T=mv.Mc.clone().multiply(_ml).multiply(mv.Mi);   // ruch w układzie szafki, przeliczony na układ projektu (mm)
-  _mq.setFromRotationMatrix(T);
-  for(const b of mv.bs){b.base.copy(b.base0).divideScalar(S).applyMatrix4(T).multiplyScalar(S);b.mesh.quaternion.copy(_mq).multiply(b.q0)}
-  for(const o of mv.os){o.base.copy(o.base0).divideScalar(S).applyMatrix4(T).multiplyScalar(S);o.obj.quaternion.copy(_mq).multiply(o.q0)}
-}
-function stepMovers(){
-  let any=false;
-  for(const mv of movers){
-    if(Math.abs(mv.t-mv.cel)<1e-3)continue;
-    mv.t+=Math.sign(mv.cel-mv.t)*Math.min(Math.abs(mv.cel-mv.t),.06);
-    placeMover(mv);any=true;
-  }
-  moversMoving=any;
-  if(any)applyExplode();
-}
-function toggleAllFronts(){
-  allOpen=!allOpen;
-  for(const mv of movers)if(mode==='project'||mv.cab===activeCab)mv.cel=allOpen?1:0;
-  $('bOpen').textContent=allOpen?'Zamknij fronty':'Otwórz fronty';
-  moversMoving=true;need();
-}
-function doubleTap(e){
-  const r=ren.domElement.getBoundingClientRect();
-  const rc=new THREE.Raycaster();
-  rc.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1),cam);
-  const h=rc.intersectObjects(group.children.filter(o=>o.visible),false)[0];
-  const mv=h&&boards[h.object.userData.i]&&boards[h.object.userData.i].mv;
-  if(!mv)return false;
-  mv.cel=mv.cel?0:1;moversMoving=true;need();
-  return true;
 }
 
 // Numer szafki (jak w podglądzie 3D VORANI): jeden na szafkę, na środku jej frontów, na licu.
@@ -1502,7 +1409,7 @@ function parseCorpus(text){
   const vm=/<!--\s*Ver\s*=\s*(\d+)/i.exec(text.slice(0,400))||/<(?:PROJECTFILE|ELEMENTFILE)\b[^>]*\bVER\s*=\s*"(\d+)"/i.exec(text.slice(0,2000));
   out.ver=vm?parseInt(vm[1],10):0;
   const elmClose=/<\/ELM\s*>/.test(text);
-  const re=/<(\/?)(ELEMENT|ELM|AD|KRIVULJE|ELINKS|EFVK|SELBOX|POTROSNI|RUPE|DKOTE|EFRDATA)(?=[\s\/>])((?:"[^"]*"|[^>"])*)>/g;
+  const re=/<(\/?)(ELEMENT|ELM|AD|KRIVULJE|ELINKS|EFVK|SELBOX|POTROSNI|RUPE|DKOTE)(?=[\s\/>])((?:"[^"]*"|[^>"])*)>/g;
   const rad=Math.PI/180;
   let m;
 
@@ -1529,26 +1436,11 @@ function parseCorpus(text){
               for(let k=0;k<12;k++)dv.setUint8(k,parseInt(h.substr(i+8+k*2,2),16));
               const px=dv.getFloat32(0,true)*1000,py=dv.getFloat32(4,true)*1000,pz=dv.getFloat32(8,true)*1000;
               const isT=q[1]==='TIPON';
-              out.push({marker:true,text:isT?'TIP-ON':'SERVO',cab:top.cab,path:top.path,M:top.M.toArray(),c:[px+130,py+(isT?50:39.5),pz+1.5]});
+              out.push({marker:true,text:isT?'TIP-ON':'SERVO',cab:top.cab,M:top.M.toArray(),c:[px+130,py+(isT?50:39.5),pz+1.5]});
             }
           }
         }
         if(endIdx>=0)re.lastIndex=endIdx+endTag.length;
-      }
-      continue;
-    }
-
-    if(tag==='EFRDATA'){
-      // kierunek otwierania frontu („otvaranje”, pole „otf” typu bajt): 0 L, 1 P, 2 góra, 3 dół, 4 szuflada / wysuw
-      if(!close&&!self){
-        const endIdx=text.indexOf('</EFRDATA>',re.lastIndex),top=stack[stack.length-1];
-        if(endIdx>=0){
-          const h=text.slice(re.lastIndex,endIdx).trim();
-          let i=-1;
-          do{i=h.indexOf('06036F746602',i+1)}while(i>=0&&i%2);
-          if(top&&i>=0&&h.length>=i+14)top.otf=parseInt(h.substr(i+12,2),16);
-          re.lastIndex=endIdx+10;
-        }
       }
       continue;
     }
@@ -1599,15 +1491,11 @@ function parseCorpus(text){
         agd:!!((par&&par.agd)||a.ETIPE==='13'||a.ETIPE==='17'),
         dek:!!((par&&par.dek)||a.ETIPE==='24'),
         mdl:!!((par&&par.mdl)||a.ETIPE==='16'||a.ECLAS==='TRuckicaElement'),
-        ozn:!!((par&&par.ozn)||/OZNACZENIE/i.test(nm)),
-        // do otwierania frontów (jak podgląd 3D VORANI): szuflada (ETIPE 6), najbliższy front (TfrontaElement), typ szafki
-        szuf:!!((par&&par.szuf)||(par&&a.ETIPE==='6')),
-        rootTp:par?par.rootTp:(a.ETIPE||'')
+        ozn:!!((par&&par.ozn)||/OZNACZENIE/i.test(nm))
       };
-      f.frE=a.ECLAS==='TfrontaElement'?f:(par&&par.frE)||null;
       const mkm=/^(TIPON|SERVO)_OZNACZENIE/i.exec(nm);
       if(mkm&&!self){
-        out.push({marker:true,text:/^TIPON/i.test(mkm[1])?'TIP-ON':'SERVO',cab:f.cab,path:f.path,M:M.toArray(),
+        out.push({marker:true,text:/^TIPON/i.test(mkm[1])?'TIP-ON':'SERVO',cab:f.cab,M:M.toArray(),
           c:[num(a.ESIRINA)/2,num(a.EVISINA)/2,0]});
       }
       if(tag==='ELM'&&(a.ETIPE==='16'||/nozka|nóżk/i.test(nm))){
@@ -1657,17 +1545,12 @@ function parseCorpus(text){
         esir:f.sir||0,
         ad:{x,y,z,sm,xkut:num(a.XKUT),zkut:num(a.ZKUT),dkut:num(a.DKUT)},
         curveData:'',
-        M:f.M.toArray(),
-        szuf:!!f.szuf,
-        rootTp:f.rootTp||'',
-        _fr:f.frE||null
+        M:f.M.toArray()
       };
       out.push(item);
       lastAd=self?null:item;
     }
   }
-  // kierunek otwierania z EFRDATA najbliższego frontu (EFRDATA bywa w pliku po płytach elementu, więc dopiero na końcu)
-  for(const it of out)if('_fr' in it){if(it._fr&&it._fr.otf!==undefined)it.ot=it._fr.otf;delete it._fr}
   return out;
 }
 
@@ -1899,7 +1782,6 @@ if(!libsOk){
     $('cOr').onchange=refresh;
     $('cMk').onchange=refresh;
     $('cNr').onchange=refresh;
-    $('bOpen').onclick=toggleAllFronts;
     $('cWa').onchange=()=>{
       if($('cWa').checked&&sel>=0&&boards[sel].wall)clearSel();
       refresh();
