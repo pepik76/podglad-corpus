@@ -51,8 +51,6 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 #labs{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:2}
 .lab{position:absolute;transform:translate(-50%,-50%);pointer-events:none;white-space:pre;text-align:center;font-weight:700;border-radius:6px;padding:3px 7px;display:none}
 .lab.cab{background:#10151a;color:#fff;font-size:13px;line-height:1.25}
-.lab.mk{background:transparent;font-size:13px;font-weight:800;letter-spacing:.5px;padding:0;text-shadow:-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff,1px 1px 0 #fff}
-.lab.mk.tip{color:#7b2cbf}.lab.mk.srv{color:#d35400}
 .lab.dim{background:#fff;color:#d00000;border:1.5px solid #d00000;font-size:12px;padding:1px 5px}
 #loader{position:fixed;inset:0;z-index:20;background:rgba(255,255,255,.95);display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px;font-weight:700;font-size:21px}
 #loader.show{display:flex}
@@ -130,7 +128,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
 <script>
 const SCRIPT_URL='https://script.google.com/macros/s/AKfycbyJ7ZhbZHmqYTuP6iS0IBXNNe5PdzGdc8m2rFnmPYUgMDjxukFY5NOamRluxhwUHVqWhw/exec';
-const BUILD='v11.9';
+const BUILD='v12.0-test';
 const DRIVE_KEY=''; // <- wklej tu klucz API Google (Drive API). Puste = zawsze przez skrypt
 const S=0.001, $=id=>document.getElementById(id);
 
@@ -444,16 +442,18 @@ function makeProfileGeometry(d,curves){
 function makeCutoutGeometry(d){
   if(d.shape==='cyl'||!d.curveData)return null;
   if(d.sm!==0&&d.sm!==1&&d.sm!==2)return null;
-  const curves=parseCurves(d.curveData);
+  const curves=curvesOf(d);
   if(!isLoftCandidate(d)){
     const pg=makeProfileGeometry(d,curves);
     if(pg)return pg;
   }
   const cs=splitOutlineAndHoles(curves);
   if(!cs||!hasCustomContour(cs.outer))return null;
-  const bb0=bboxOf(cs.outer);
+  const bb0=bboxOf(cs.outer),bbArea=Math.max(bb0.maxX-bb0.minX,1)*Math.max(bb0.maxZ-bb0.minZ,1),oArea=areaOf(cs.outer);
   // zdegenerowany kontur (np. wszystkie punkty na jednej linii) -> zwykły prostopadłościan
-  if(areaOf(cs.outer)<0.01*Math.max(bb0.maxX-bb0.minX,1)*Math.max(bb0.maxZ-bb0.minZ,1))return null;
+  if(oArea<0.01*bbArea)return null;
+  // zwykły prostokąt (pole = pole obrysu, bez otworów i drugiej powierzchni) -> wspólne pudełko zamiast osobnej bryły
+  if(!cs.holes.length&&!cs.back&&oArea>=0.999*bbArea)return null;
 
   const b=bboxOf(cs.outer);
   const spanX=Math.max(b.maxX-b.minX,1),spanZ=Math.max(b.maxZ-b.minZ,1);
@@ -499,7 +499,7 @@ function makeLoft(d){
   if(a.sm!==0||a.xkut)return null;
   const rot=Math.abs(a.zkut-90)<1e-6?'z90':(Math.abs(a.zkut)<1e-6&&!a.dkut?'none':null);
   if(!rot)return null;
-  const curves=parseCurves(d.curveData);
+  const curves=curvesOf(d);
   const outer=curves.find(c=>c.id===-1&&c.pts.length>=3);
   if(!outer||areaOf(outer.pts)<1)return null;
   let len=0,hasCopy=false;
@@ -574,19 +574,31 @@ function shouldDrawEdges(d,totalCount){
   return true;
 }
 
+// krzywe płyty liczone raz (makeLoft i makeCutoutGeometry korzystają z tego samego wyniku)
+function curvesOf(d){return d._cv||(d._cv=parseCurves(d.curveData))}
+const plainKeys=new Set();   // klucze krzywych, które dały zwykłe pudełko
 function geoFor(d,withEdges){
-  const key=d.loftGeo
-    ?'l'+d.s.join('_')+'_k'+hashStr(d.curveData)
-    :d.shape==='cyl'
-    ?'c'+d.s[0]+'_'+d.s[1]
-    :'b'+d.s.join('_')+'_'+(d.sm||0)+(d.curveData?'_k'+hashStr(d.curveData):'');
+  let key,geo=null;
+  if(d.loftGeo){key='l'+d.s.join('_')+'_k'+hashStr(d.curveData);geo=d.loftGeo}
+  else if(d.shape==='cyl')key='c'+d.s[0]+'_'+d.s[1];
+  else{
+    // pudełko zależy tylko od wymiarów; płyta z krzywą dostaje własną bryłę tylko, gdy kształt nie jest prostokątem
+    key='b'+d.s.join('_');
+    if(d.curveData){
+      const kk=key+'_'+(d.sm||0)+'_k'+hashStr(d.curveData);
+      if(geoCache.has(kk))key=kk;
+      else if(!plainKeys.has(kk)){
+        const cg=makeCutoutGeometry(d);
+        if(cg){key=kk;geo=cg}else plainKeys.add(kk);
+      }
+    }
+  }
   let g=geoCache.get(key);
+  if(g&&geo&&geo!==g.geo){geo.dispose();if(geo.userData.edges)geo.userData.edges.dispose()}   // taka bryła już jest (powtórzony element wyciągnięty)
   if(!g){
-    const geo=d.loftGeo
-      ?d.loftGeo
-      :d.shape==='cyl'
+    if(!geo)geo=d.shape==='cyl'
       ?new THREE.CylinderGeometry(d.s[0]/2*S,d.s[0]/2*S,d.s[1]*S,18)
-      :(makeCutoutGeometry(d)||new THREE.BoxGeometry(d.s[0]*S,d.s[1]*S,d.s[2]*S));
+      :new THREE.BoxGeometry(d.s[0]*S,d.s[1]*S,d.s[2]*S);
     g={geo,edges:withEdges?(geo.userData.edges||new THREE.EdgesGeometry(geo,28)):null};
     geoCache.set(key,g);
   }else if(withEdges&&!g.edges){
@@ -610,8 +622,13 @@ function matFor(col,st,isWall){
 }
 function disposeScene(){
   while(group.children.length)group.remove(group.children[0]);
-  while(ogroup&&ogroup.children.length){const o=ogroup.children[0];ogroup.remove(o);if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()}
+  while(ogroup&&ogroup.children.length){
+    const o=ogroup.children[0];ogroup.remove(o);
+    if(o.geometry)o.geometry.dispose();
+    if(o.material){if(o.material.map)o.material.map.dispose();o.material.dispose()}   // tekstury napisów TIP-ON / SERVO
+  }
   geoCache.forEach(g=>{g.geo.dispose();if(g.edges)g.edges.dispose()});geoCache.clear();
+  plainKeys.clear();
   matCache.forEach(m=>m.dispose());matCache.clear();
 }
 
@@ -788,14 +805,9 @@ function build(list,label){
     m.quaternion.setFromRotationMatrix(M);
     m.userData.i=boards.length;
 
-    let e=null;
-    if(g.edges){
-      e=new THREE.LineSegments(g.edges,edgeMats.n);
-      m.add(e);
-    }
     group.add(m);
-
-    boards.push(Object.assign({},d,{mesh:m,edge:e,base:c.clone(),hidden:false,col,st:'n'}));
+    // krawędzie nie są osobnym obiektem na płytę - rysuje je wspólny obiekt (rebuildEdges)
+    boards.push(Object.assign({},d,{_cv:null,mesh:m,eg:g.edges||null,base:c.clone(),hidden:false,col,st:'n'}));
   });
 
   docName=label;
@@ -1031,22 +1043,9 @@ function makeAnnotations(cl){
   });
 }
 const _lp=new THREE.Vector3();
-const _mp=new THREE.Vector3();
 function updateLabs(){
-  const mkOn=$('cMk').checked&&!$('cFr').checked;
+  // etykiety nazw i wymiarów szafek (napisy TIP-ON / SERVO są płaszczyznami 3D, nie etykietami)
   for(const l of labEls){
-    if(l.mk){
-      let ok=mkOn&&(mode==='project'||l.cab===activeCab);
-      if(ok){
-        _mp.copy(l.pos).sub(center).multiplyScalar(1+exVal/100*0.9).add(center).project(cam);
-        ok=_mp.z<1;
-      }
-      if(!ok){if(l.vis){l.el.style.display='none';l.vis=false}continue}
-      if(!l.vis){l.el.style.display='block';l.vis=true}
-      l.el.style.left=((_mp.x+1)/2*viewW)+'px';
-      l.el.style.top=((1-_mp.y)/2*viewH)+'px';
-      continue;
-    }
     if(!shouldShowCabDims(l.cab)){
       if(l.vis){l.el.style.display='none';l.vis=false}
       continue;
@@ -1135,7 +1134,48 @@ function applyExplode(){
   }
   for(const o of orients)o.obj.position.copy(o.base).sub(center).multiplyScalar(1+k).add(center);
   dimGroups.forEach((g,idx)=>{if(g)g.visible=shouldShowCabDims(idx)});
+  rebuildEdges();
   need();
+}
+
+// Krawędzie wszystkich widocznych płyt w jednym obiekcie (n) + zaznaczone na czerwono (s):
+// 2 obiekty do narysowania zamiast jednego na płytę. Przeliczane przy zmianie widoczności, zaznaczenia i rozstrzelenia.
+const edgeLines={n:null,s:null},_em=new THREE.Matrix4();
+function rebuildEdges(){
+  const cnt={n:0,s:0};
+  boards.forEach((b,i)=>{if(b.eg&&b.mesh.visible)cnt[selSet.has(i)?'s':'n']+=b.eg.attributes.position.count});
+  for(const k of ['n','s']){
+    let L=edgeLines[k];
+    if(!L){
+      L=edgeLines[k]=new THREE.LineSegments(new THREE.BufferGeometry(),edgeMats[k]);
+      L.frustumCulled=false;   // bez liczenia sfery otaczającej przy każdej przebudowie
+      scene.add(L);
+    }
+    const attr=L.geometry.getAttribute('position');
+    if(!attr||attr.array.length!==cnt[k]*3){
+      // inna liczba odcinków: nowa geometria (stara zwalniana, żeby nie zostawał bufor w karcie graficznej)
+      L.geometry.dispose();
+      L.geometry=new THREE.BufferGeometry();
+      L.geometry.setAttribute('position',new THREE.BufferAttribute(new Float32Array(cnt[k]*3),3));
+    }
+    L.visible=cnt[k]>0;
+  }
+  const off={n:0,s:0};
+  boards.forEach((b,i)=>{
+    if(!b.eg||!b.mesh.visible)return;
+    const k=selSet.has(i)?'s':'n',src=b.eg.attributes.position.array,dst=edgeLines[k].geometry.attributes.position.array;
+    const e=_em.compose(b.mesh.position,b.mesh.quaternion,_one).elements;
+    let o=off[k];
+    for(let j=0;j<src.length;j+=3){
+      const x=src[j],y=src[j+1],z=src[j+2];
+      dst[o++]=e[0]*x+e[4]*y+e[8]*z+e[12];
+      dst[o++]=e[1]*x+e[5]*y+e[9]*z+e[13];
+      dst[o++]=e[2]*x+e[6]*y+e[10]*z+e[14];
+    }
+    off[k]=o;
+  });
+  edgeLines.n.geometry.attributes.position.needsUpdate=true;
+  edgeLines.s.geometry.attributes.position.needsUpdate=true;
 }
 
 function updateInfo(){
@@ -1184,7 +1224,6 @@ function refresh(){
     if(b.st!==st){
       b.st=st;
       b.mesh.material=matFor(b.col,st,!!b.wall);
-      if(b.edge)b.edge.material=s?edgeMats.s:edgeMats.n;
     }
   });
 
@@ -1487,11 +1526,9 @@ function showErr(msg,sub,retry){
   lastTry=retry||null;
 }
 
-let procMs=0;
 async function loadBytes(u8,name){
   showLoader('Przetwarzanie projektu…',name);
   await paint();
-  const tp=performance.now();
   try{
     const list=parseCorpus(decode(await unpack(u8)));
     if(!list.length){
@@ -1499,14 +1536,18 @@ async function loadBytes(u8,name){
       return;
     }
     build(list,name);
-    procMs=performance.now()-tp;
     hideLoader();
   }catch(err){
     showErr('Nie udało się odczytać pliku projektu',err.message||String(err),null);
   }
 }
 
-function b64ToU8(b64){
+// base64 -> bajty: dekoder wbudowany w przeglądarkę (szybki), a gdy niedostępny - pętla
+async function b64ToU8(b64){
+  try{
+    const r=await fetch('data:application/octet-stream;base64,'+b64);
+    if(r.ok)return new Uint8Array(await r.arrayBuffer());
+  }catch(_){}
   const bin=atob(b64);
   const u8=new Uint8Array(bin.length);
   for(let k=0;k<bin.length;k++)u8[k]=bin.charCodeAt(k);
@@ -1532,7 +1573,7 @@ async function fetchViaScript(id,signal){
   const j=await r.json();
   if(j.error)throw new Error(j.error);
   if(!j.base64)throw new Error('odpowiedź skryptu nie zawiera danych base64');
-  return {u8:b64ToU8(j.base64),name:j.name||'projekt.s3d',info:j.src?(j.src+' '+j.ms+' ms'+(j.detail?' ('+j.detail+')':'')):''};
+  return {u8:await b64ToU8(j.base64),name:j.name||'projekt.s3d',info:j.src?(j.src+' '+j.ms+' ms'+(j.detail?' ('+j.detail+')':'')):''};
 }
 async function loadById(id){
   showLoader('Ładowanie projektu z Dysku Google…','Identyfikator pliku: '+id);
@@ -1555,7 +1596,6 @@ async function loadById(id){
     }
     clearTimeout(to);
     console.log('Pobieranie ('+how+'): '+((performance.now()-t0)/1000).toFixed(1)+' s, '+Math.round(res.u8.length/1024)+' KB');
-    const secs=((performance.now()-t0)/1000).toFixed(1);
     await loadBytes(res.u8,res.name);
     if(boards.length){docName+=' ['+BUILD+']';syncModeUI()}
   }catch(err){
