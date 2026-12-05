@@ -1,0 +1,1647 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Podgląd Corpus</title>
+<style>
+:root{--bg:#eef1f4;--ink:#10151a;--panel:#fff;--line:#10151a;--acc:#0a5cff;--hi:#ffc400}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font-family:"Segoe UI",Roboto,Arial,sans-serif;color:var(--ink);background:var(--bg);overflow:hidden}
+#app{display:flex;flex-direction:column;height:100%}
+header{display:flex;gap:8px;padding:8px;background:var(--panel);border-bottom:3px solid var(--line);flex-wrap:wrap;align-items:center}
+button,.btn{font:inherit;font-weight:700;font-size:15px;min-height:46px;padding:0 13px;border:2px solid var(--line);background:#fff;color:var(--ink);border-radius:10px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;gap:6px}
+button:hover:not(:disabled){background:#f3f5f8}
+button:active:not(:disabled),.btn:active{background:var(--hi)}
+button:disabled{opacity:.42;cursor:not-allowed}
+.on{background:var(--ink);color:#fff}
+.mode-pill{padding:6px 11px;border-radius:999px;border:2px solid var(--line);font-weight:700;font-size:13px;background:#eef1f4}
+.mode-pill.cab{background:var(--hi)}
+.author{padding:6px 14px;border-radius:999px;border:2px solid var(--line);font-weight:800;font-size:15px}
+.author.dom{background:#7b2cbf;color:#fff}.author.mic{background:#e07b00;color:#fff}.author.unk{background:#e6eaee}
+#title{flex:1;min-width:140px;font-weight:700;font-size:15px;overflow:hidden;text-overflow:ellipsis}
+#stage{position:relative;flex:1;min-height:0}
+#view{position:absolute;inset:0;touch-action:none}
+#view canvas{display:block}
+#info{position:absolute;left:8px;top:8px;right:136px;max-width:440px;background:var(--panel);border:2px solid var(--line);border-radius:10px;padding:9px 12px;font-size:15px;display:none;z-index:3}
+#info b{font-size:17px}
+#info .sub{font-size:13px;color:#4a5560;margin-top:3px}
+#tools{background:var(--panel);border-top:3px solid var(--line);padding:6px 8px;display:flex;gap:8px;flex-wrap:nowrap;overflow-x:auto;align-items:stretch;-webkit-overflow-scrolling:touch}
+#tools section{flex:none;border:1.5px solid #b9c1ca;border-radius:12px;padding:3px 8px 7px;background:#f7f8fa}
+#tools h5{margin:0 0 4px;font-size:12px;font-weight:700;color:#4a5560}
+#tools .row{display:flex;gap:6px;align-items:center}
+.seg{display:flex}.seg button{border-radius:0;margin-left:-2px}
+.seg button:first-child{border-radius:10px 0 0 10px;margin-left:0}.seg button:last-child{border-radius:0 10px 10px 0}
+#cubebox{position:absolute;top:8px;right:8px;width:112px;height:112px;z-index:4}
+#cube canvas{width:112px;height:112px;display:block;cursor:pointer}
+#home{position:absolute;left:-14px;top:-6px;width:38px;min-height:38px;padding:0;border-radius:19px;font-size:22px;line-height:1}
+#expl{display:flex;align-items:center;gap:8px;font-weight:700;min-width:190px}
+#expl input{width:160px;height:40px;accent-color:var(--acc)}
+#list{position:absolute;top:0;bottom:0;left:0;width:min(360px,90%);background:var(--panel);border-right:3px solid var(--line);overflow:auto;transform:translateX(-104%);transition:transform .2s;z-index:5}
+#list.open{transform:none}
+#list h4{margin:0;padding:10px 12px;background:var(--ink);color:#fff;font-size:15px;position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;gap:8px}
+#list .item{width:100%;justify-content:space-between;border-radius:0;border-width:0 0 1px;min-height:46px;font-weight:600;font-size:14px;text-align:left;white-space:normal;padding:6px 12px}
+#list .item.sel{background:var(--hi)}
+#list .item.hid{opacity:.42;text-decoration:line-through}
+#list .meta{font-size:12px;font-weight:700;color:#4a5560;margin-left:8px;flex:none}
+[hidden]{display:none!important}
+.sg{padding:6px 12px;background:#e6eaee;font-weight:700;font-size:13px;border-bottom:1px solid #c3cad2}
+label.chk{display:inline-flex;align-items:center;gap:8px;min-height:46px;padding:0 12px;border:2px solid var(--line);border-radius:10px;font-weight:700;font-size:15px;background:#fff;cursor:pointer}
+label.chk input{width:22px;height:22px;accent-color:var(--acc)}
+#labs{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:2}
+.lab{position:absolute;transform:translate(-50%,-50%);pointer-events:none;white-space:pre;text-align:center;font-weight:700;border-radius:6px;padding:3px 7px;display:none}
+.lab.cab{background:#10151a;color:#fff;font-size:13px;line-height:1.25}
+.lab.mk{background:transparent;font-size:13px;font-weight:800;letter-spacing:.5px;padding:0;text-shadow:-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff,1px 1px 0 #fff}
+.lab.mk.tip{color:#7b2cbf}.lab.mk.srv{color:#d35400}
+.lab.dim{background:#fff;color:#d00000;border:1.5px solid #d00000;font-size:12px;padding:1px 5px}
+#loader{position:fixed;inset:0;z-index:20;background:rgba(255,255,255,.95);display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px;font-weight:700;font-size:21px}
+#loader.show{display:flex}
+.spin{width:58px;height:58px;border:7px solid #cfd6de;border-top-color:var(--acc);border-radius:50%;animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+#loader small{font-weight:600;font-size:15px;color:#4a5560;max-width:680px;word-break:break-word}
+#loader.err .spin{display:none}#loader.err #ltxt{color:#d00000}
+#lbtn{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+</style>
+</head>
+<body>
+<div id="app">
+ <header>
+  <span id="modePill" class="mode-pill">Tryb: Projekt</span>
+  <span id="author" class="author" hidden></span>
+  <div id="title">Oczekiwanie na identyfikator pliku…</div>
+  <button id="bEditCab" disabled>Edytor szafki</button>
+  <button id="bBackProj" hidden>Wróć do projektu</button>
+  <button id="bList" disabled>Lista</button>
+ </header>
+
+ <div id="loader">
+  <div class="spin"></div>
+  <div id="ltxt">Ładowanie projektu z Dysku Google…</div>
+  <small id="lsub"></small>
+  <div id="lbtn" hidden>
+   <button id="lretry">Spróbuj ponownie</button>
+   <button id="lclose">Zamknij komunikat</button>
+  </div>
+ </div>
+
+ <div id="stage">
+  <div id="view"></div>
+  <div id="labs"></div>
+  <div id="cubebox"><div id="cube"></div><button id="home" title="Widok domyślny">⌂</button></div>
+  <div id="info"></div>
+  <aside id="list"></aside>
+ </div>
+
+ <div id="tools">
+  <section id="secSel">
+   <h5>Zaznaczanie</h5>
+   <div class="row">
+    <div class="seg" id="lvSeg">
+     <button data-lv="board" class="on">Formatka</button>
+     <button data-lv="sub">Podzespół</button>
+     <button data-lv="cab">Szafka</button>
+    </div>
+    <button id="bHide" disabled>Ukryj zaznaczony</button>
+   </div>
+  </section>
+
+  <section>
+   <h5>Widoczność</h5>
+   <div class="row">
+    <label class="chk"><input type="checkbox" id="cFr">Ukryj fronty</label>
+    <label class="chk"><input type="checkbox" id="cWa">Ukryj ściany</label>
+    <label class="chk"><input type="checkbox" id="cOr" checked>Otwieranie</label>
+    <label class="chk"><input type="checkbox" id="cMk" checked>Tip-on / Servo</label>
+    <button id="bX">Przezroczystość</button>
+    <button id="bAll">Pokaż wszystko</button>
+   </div>
+  </section>
+
+  <section>
+   <h5>Rozstrzelenie</h5>
+   <div id="expl"><input id="ex" type="range" min="0" max="100" value="0"></div>
+  </section>
+ </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
+<script>
+const SCRIPT_URL='https://script.google.com/macros/s/AKfycbyJ7ZhbZHmqYTuP6iS0IBXNNe5PdzGdc8m2rFnmPYUgMDjxukFY5NOamRluxhwUHVqWhw/exec';
+const BUILD='v11.9';
+const DRIVE_KEY=''; // <- wklej tu klucz API Google (Drive API). Puste = zawsze przez skrypt
+const S=0.001, $=id=>document.getElementById(id);
+
+let anim=null,cubeRen,cubeScene,cubeCam,cubeZones=[],cubeHover=null;
+let labEls=[],dimGroup=null,dimGroups=[];
+let scene,cam,ren,ctl,group,ogroup,boards=[],orients=[];
+let mode='project', activeCab=-1;
+let sel=-1, selSet=new Set(), selLevel='board', listCab=-2, xray=false;
+let center=null, radius=1, lastTry=null, docName='';
+let dirty=true, exVal=0, viewW=1, viewH=1, edgeMats=null, wallHatchTex=null;
+const geoCache=new Map(), matCache=new Map();
+const need=()=>{dirty=true};
+
+function makeWallHatchTexture(){
+  const c=document.createElement('canvas');
+  c.width=c.height=64;
+  const x=c.getContext('2d');
+  x.fillStyle='#ffffff';
+  x.fillRect(0,0,64,64);
+  x.strokeStyle='rgba(30,41,59,0.34)';
+  x.lineWidth=2;
+  for(let k=-64;k<=128;k+=8){
+    x.beginPath();
+    x.moveTo(k,0);
+    x.lineTo(k+64,64);
+    x.stroke();
+  }
+  const tex=new THREE.CanvasTexture(c);
+  tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+  tex.repeat.set(3,3);
+  return tex;
+}
+
+// ===== KONTUR + OTWORY, PODCIĘCIA, PRZEKROJE (logika zgodna z VORANI podglad3d_szablon) =====
+
+function f32le(hex8){
+  const dv=new DataView(new ArrayBuffer(4));
+  for(let k=0;k<4;k++)dv.setUint8(k,parseInt(hex8.substr(k*2,2),16));
+  return dv.getFloat32(0,true);
+}
+// CURVEDATA (hex) trzyma przesunięcie krzywej: "pos" -> "xyz" -> 3 floaty (m)
+function readCurveOffset(c,hex){
+  let i=-1;
+  do{i=hex.indexOf('706F73',i+1)}while(i>=0&&i%2);
+  if(i<0)return;
+  let j=i;
+  do{j=hex.indexOf('78797A',j+1)}while(j>=0&&j%2);
+  if(j<0)return;
+  const b=hex.substr(j+6,16);
+  if(b.length<16)return;
+  c.ox=f32le(b.slice(0,8))*1000;
+  c.oy=f32le(b.slice(8,16))*1000;
+}
+
+// Łuk: styl 2 na punkcie i opisuje odcinek i -> i+1 (w krzywej zamkniętej ostatni -> pierwszy)
+function arcPoints(p0,p1,rad,sm,seg){
+  const dx=p1.x-p0.x,dz=p1.z-p0.z,ch=Math.hypot(dx,dz);
+  if(ch<1e-6)return [];
+  const r=Math.max(Math.abs(rad),ch/2);
+  const h=Math.sqrt(Math.max(0,r*r-ch*ch/4));
+  const side=sm<=0?-1:1;                      // PTARSM=1: środek po lewej stronie kierunku jazdy, 0: po prawej
+  const cx=(p0.x+p1.x)/2+side*(-dz/ch)*h;
+  const cz=(p0.z+p1.z)/2+side*(dx/ch)*h;
+  const a0=Math.atan2(p0.z-cz,p0.x-cx),a1=Math.atan2(p1.z-cz,p1.x-cx);
+  const TAU=Math.PI*2;
+  const mod=a=>((a%TAU)+TAU)%TAU;
+  const delta=side>0?mod(a1-a0):-mod(a0-a1);
+  const n=Math.max(8,Math.min(64,seg||28));
+  const out=[];
+  for(let k=1;k<n;k++){
+    const a=a0+delta*k/n;
+    out.push({x:cx+Math.cos(a)*r,z:cz+Math.sin(a)*r});
+  }
+  return out;
+}
+
+// DATA z tagu KRIVULJE -> lista krzywych {id,name,open,pts:[{x,z}]} (mm)
+function parseCurves(krData){
+  if(!krData||krData.indexOf('CURVE=')<0)return [];
+  const items=krData.split(',').map(s=>s.replace(/^"+|"+$/g,'').trim());
+  const curves=[];
+  let c=null,p=null;
+  for(const it of items){
+    const eq=it.indexOf('=');
+    if(eq<0)continue;
+    const k=it.slice(0,eq),v=it.slice(eq+1);
+    if(k==='CURVE'){c={id:Math.round(num(v)),open:false,raw:[],ox:0,oy:0};curves.push(c);p=null;continue}
+    if(!c)continue;
+    if(k==='CNOPEN'){c.open=num(v)===1}
+    else if(k==='PTOCKA'){p={x:0,z:0,dep:0,style:0,rad:0,sm:1,seg:28,pr:[0,0,0],ne:[0,0,0]};c.raw.push(p)}
+    else if(k==='CURVEDATA'){readCurveOffset(c,v)}
+    else if(p){
+      if(k==='PTX')p.x=num(v)*1000;
+      else if(k==='PTZ')p.z=num(v)*1000;
+      else if(k==='PTDEPTH')p.dep=num(v)*1000;
+      else if(k==='PTSTYLE')p.style=Math.round(num(v));
+      else if(k==='PTARRA')p.rad=num(v)*1000;
+      else if(k==='PTARSM')p.sm=num(v);
+      else if(k==='PTSEGCOUNT')p.seg=Math.round(num(v))||28;
+      else if(/^PT(PR|NE)[012]$/.test(k))p[k[2]==='P'?'pr':'ne'][+k[4]]=num(v)*1000;
+    }
+  }
+  return curves.map(c=>{
+    const n=c.raw.length,pts=[],ptsD=[];
+    for(let i=0;i<n;i++){
+      const a=c.raw[i];
+      pts.push({x:a.x+c.oy,z:a.z+c.ox});      // oś pos.y -> PTX, pos.x -> PTZ (patrz opis)
+      ptsD.push({x:a.x+c.oy,z:a.z+c.ox,dep:a.dep});
+      const hasNext=i<n-1||!c.open;
+      if(a.style===2&&Math.abs(a.rad)>0.5&&hasNext){
+        const b=c.raw[(i+1)%n];
+        const l=arcPoints({x:a.x+c.oy,z:a.z+c.ox},{x:b.x+c.oy,z:b.z+c.ox},a.rad,a.sm,a.seg);
+        pts.push(...l);
+        ptsD.push(...l.map(q=>({x:q.x,z:q.z,dep:a.dep})));
+      }
+      // PTSTYLE=1: krzywa Béziera i -> i+1 (punkty kontrolne: PTNE punktu i, PTPR punktu i+1; [1] = X, [2] = głębokość) - tylko w przekroju (profil frontu)
+      if(a.style===1&&hasNext){
+        const b=c.raw[(i+1)%n],N=16,P0=[a.x,a.dep],P1=[a.ne[1],a.ne[2]],P2=[b.pr[1],b.pr[2]],P3=[b.x,b.dep];
+        for(let s=1;s<N;s++){
+          const t=s/N,u=1-t,w=[u*u*u,3*u*u*t,3*u*t*t,t*t*t];
+          ptsD.push({x:w[0]*P0[0]+w[1]*P1[0]+w[2]*P2[0]+w[3]*P3[0]+c.oy,z:a.z+(b.z-a.z)*t+c.ox,dep:w[0]*P0[1]+w[1]*P1[1]+w[2]*P2[1]+w[3]*P3[1]});
+        }
+      }
+    }
+    // punkty z głębokością (PTDEPTH każdego punktu): podcięcia boków giętych, przekroje frontów frezowanych
+    const outD=[],rD=(q,l)=>Math.hypot(q.x-l.x,q.z-l.z,q.dep-l.dep)>1e-3;
+    for(const q of ptsD){const l=outD[outD.length-1];if(!l||rD(q,l))outD.push(q)}
+    if(outD.length>1&&!rD(outD[0],outD[outD.length-1]))outD.pop();
+    // usuń kolejne duplikaty (także ostatni = pierwszy)
+    const out=[];
+    for(const q of pts){
+      const l=out[out.length-1];
+      if(!l||Math.hypot(q.x-l.x,q.z-l.z)>1e-3)out.push(q);
+    }
+    if(out.length>1&&Math.hypot(out[0].x-out[out.length-1].x,out[0].z-out[out.length-1].z)<1e-3)out.pop();
+    return {id:c.id,open:c.open,depth:n?c.raw[0].dep:0,pts:out,ptsD:outD};
+  });
+}
+
+function bboxOf(pts){
+  let a=Infinity,b=-Infinity,c=Infinity,d=-Infinity;
+  for(const p of pts){a=Math.min(a,p.x);b=Math.max(b,p.x);c=Math.min(c,p.z);d=Math.max(d,p.z)}
+  return {minX:a,maxX:b,minZ:c,maxZ:d};
+}
+function areaOf(pts){
+  let s=0;
+  for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length];s+=a.x*b.z-b.x*a.z}
+  return Math.abs(s)/2;
+}
+
+// zewnętrzny kontur + otwory
+function splitOutlineAndHoles(curves){
+  const outerC=curves.find(c=>c.id===-1&&c.pts.length>=3);
+  if(!outerC)return null;
+  const outer=outerC.pts;
+  const ob=bboxOf(outer),oa=areaOf(outer),T=1;
+  const holes=[];
+  let back=null;
+  for(const c of curves){
+    if(c===outerC||c.id<0||c.open||c.pts.length<3)continue;
+    // krzywa na innej głębokości niż kontur to druga powierzchnia płyty (np. ścięta krawędź), a nie otwór
+    if(Math.abs(c.depth-outerC.depth)>0.5){
+      if(!back&&c.pts.length===outer.length){
+        const same=c.pts.every((q,i)=>Math.hypot(q.x-outer[i].x,q.z-outer[i].z)<0.01);
+        if(!same)back={pts:c.pts,depth:c.depth};
+      }
+      continue;
+    }
+    const b=bboxOf(c.pts),a=areaOf(c.pts);
+    if(a<1)continue;
+    // kopia konturu (np. "qq" w Front/Panel) - to nie otwór
+    if(Math.abs(a-oa)<T&&Math.abs(b.minX-ob.minX)<T&&Math.abs(b.maxX-ob.maxX)<T&&Math.abs(b.minZ-ob.minZ)<T&&Math.abs(b.maxZ-ob.maxZ)<T)continue;
+    // otwór musi leżeć wewnątrz obrysu formatki
+    if(b.minX<ob.minX-T||b.maxX>ob.maxX+T||b.minZ<ob.minZ-T||b.maxZ>ob.maxZ+T)continue;
+    holes.push(c.pts);
+  }
+  return {outer,holes,back,outerDepth:outerC.depth};
+}
+
+function hasCustomContour(pts){
+  if(pts.length<4)return false;
+  const b=bboxOf(pts);
+  return (b.maxX-b.minX)>=10||(b.maxZ-b.minZ)>=10;
+}
+
+// Bryła między dwiema powierzchniami o tej samej liczbie punktów (głębokość rośnie: sm0 -> +X, sm1 -> +Z, sm2 -> +Y)
+function loftTwoSurfaces(A,B,dA,dB,toUV,T,sm){
+  const n=A.length;
+  const d0=Math.min(dA,dB);
+  const zOf=dep=>(sm===0?(T/2-(dep-d0)):((dep-d0)-T/2))*S;
+  let ca=A.map(toUV),cb=B.map(toUV),za=zOf(dA),zb=zOf(dB);
+  const sArea=c=>{let s=0;for(let i=0;i<c.length;i++){const a=c[i],b=c[(i+1)%c.length];s+=a.x*b.y-b.x*a.y}return s};
+  if(sArea(ca)<0){ca.reverse();cb.reverse()}            // kontur przeciwnie do ruchu wskazówek zegara
+  let lo=ca,zl=za,hi=cb,zh=zb;
+  if(za>zb){lo=cb;zl=zb;hi=ca;zh=za}                    // lo = powierzchnia o mniejszym z
+  const tri=THREE.ShapeUtils.triangulateShape(ca.slice(),[]);
+  if(!tri.length)return null;
+  const P=[];
+  const v=(c,z)=>P.push(c.x,c.y,z);
+  const ar=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(c.x-a.x)*(b.y-a.y);
+  for(const f of tri){                                   // górna podstawa: normalna +z (CCW), dolna: -z (CW)
+    let [a,b,c]=f;
+    if(ar(hi[a],hi[b],hi[c])<0){const q=b;b=c;c=q}
+    v(hi[a],zh);v(hi[b],zh);v(hi[c],zh);
+    v(lo[a],zl);v(lo[c],zl);v(lo[b],zl);
+  }
+  for(let i=0;i<n;i++){                                  // ściany boczne, normalne na zewnątrz
+    const j=(i+1)%n;
+    v(lo[i],zl);v(lo[j],zl);v(hi[j],zh);
+    v(lo[i],zl);v(hi[j],zh);v(hi[i],zh);
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));
+  g.computeVertexNormals();
+  return g;
+}
+
+// Bryła z opisu (jak bryla() w VORANI): part = {loops:[[[a,b],...]...], F:(a,b,k)->[x,y,z] mm, kA, kB, noCapA/B, noSegA/B}
+// Zwraca geometrię (m) z własnymi krawędziami w userData.edges: obrysy obu powierzchni + krawędzie boczne tylko w narożnikach.
+function solidOf(parts,extraSegs){
+  const P=[],N=[],L=[];
+  const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],crs=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+  const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],nor=a=>{const l=Math.hypot(a[0],a[1],a[2])||1;return [a[0]/l,a[1]/l,a[2]/l]};
+  const tri=(A,B,C,n)=>{
+    const c=crs(sub(B,A),sub(C,A));
+    if(Math.hypot(c[0],c[1],c[2])<1e-6)return;
+    for(const v of (dot(c,n)>=0?[A,B,C]:[A,C,B])){P.push(v[0]*S,v[1]*S,v[2]*S);N.push(n[0],n[1],n[2])}
+  };
+  const seg=(a,b)=>L.push(a[0]*S,a[1]*S,a[2]*S,b[0]*S,b[1]*S,b[2]*S);
+  const loop=Q=>{for(let i=0;i<Q.length;i++)seg(Q[i],Q[(i+1)%Q.length])};
+  const area=Q=>{let s=0;for(let i=0;i<Q.length;i++){const a=Q[i],b=Q[(i+1)%Q.length];s+=a[0]*b[1]-b[0]*a[1]}return s/2};
+  for(const K of parts){
+    // kontur przeciwnie do ruchu wskazówek, otwory zgodnie
+    const LA=K.loops.map(l=>l.slice());
+    LA.forEach((l,i)=>{if((i===0)!==(area(l)>0))l.reverse()});
+    const td=nor(sub(K.F(0,0,K.kB),K.F(0,0,K.kA))),nA=[-td[0],-td[1],-td[2]];
+    const tris=THREE.ShapeUtils.triangulateShape(LA[0].map(q=>new THREE.Vector2(q[0],q[1])),LA.slice(1).map(h=>h.map(q=>new THREE.Vector2(q[0],q[1]))));
+    const PA=LA.flat().map(q=>K.F(q[0],q[1],K.kA)),PB=LA.flat().map(q=>K.F(q[0],q[1],K.kB));
+    for(const f of tris){
+      if(!K.noCapA)tri(PA[f[0]],PA[f[1]],PA[f[2]],nA);
+      if(!K.noCapB)tri(PB[f[0]],PB[f[1]],PB[f[2]],td);
+    }
+    let off=0;
+    for(const l of LA){
+      const n=l.length,A=PA.slice(off,off+n),B=PB.slice(off,off+n);
+      if(!K.noSegA)loop(A);
+      if(!K.noSegB)loop(B);
+      for(let i=0;i<n;i++){
+        const j=(i+1)%n,q0=l[i],q1=l[j],dx=q1[0]-q0[0],dy=q1[1]-q0[1],dl=Math.hypot(dx,dy)||1;
+        const m=[(q0[0]+q1[0])/2,(q0[1]+q1[1])/2],e=Math.min(1,dl/4);
+        const nw=nor(sub(K.F(m[0]+dy/dl*e,m[1]-dx/dl*e,K.kA),K.F(m[0],m[1],K.kA)));   // na zewnątrz materiału
+        tri(A[i],A[j],B[j],nw);tri(A[i],B[j],B[i],nw);
+        const h=l[(i-1+n)%n],ux=q0[0]-h[0],uy=q0[1]-h[1],ul=Math.hypot(ux,uy)||1;
+        if((ux*dx+uy*dy)/(ul*dl)<Math.cos(Math.PI/6))seg(A[i],B[i]);
+      }
+      off+=n;
+    }
+  }
+  (extraSegs||[]).forEach(loop);
+  if(!P.length)return null;
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));
+  g.setAttribute('normal',new THREE.Float32BufferAttribute(N,3));
+  const eg=new THREE.BufferGeometry();
+  eg.setAttribute('position',new THREE.Float32BufferAttribute(L,3));
+  g.userData.edges=eg;
+  return g;
+}
+function xformGeo(g,fn){fn(g);if(g.userData.edges)fn(g.userData.edges);return g}
+
+// element spełnia warunki wyciągnięcia (makeLoft) - wtedy nie traktujemy go jak przekroju frontu
+function isLoftCandidate(d){
+  const a=d.ad;
+  return !!a&&a.sm===0&&!a.xkut&&(Math.abs(a.zkut-90)<1e-6||(Math.abs(a.zkut)<1e-6&&!a.dkut));
+}
+
+// Przekrój płyty w krzywej (front frezowany: grubość d - gl_frezowania, front z pochwytem / profil Béziera):
+// wszystkie punkty w jednej linii X albo Z, kształt w głębokości (PTDEPTH) - przekrój wyciągnięty na całą wysokość / szerokość.
+function makeProfileGeometry(d,curves){
+  const oc=curves.find(c=>c.id===-1&&c.ptsD&&c.ptsD.length>=3);
+  if(!oc)return null;
+  const rng=a=>Math.max(...a)-Math.min(...a);
+  const wz=rng(oc.ptsD.map(q=>q.x))<0.5,wx=rng(oc.ptsD.map(q=>q.z))<0.5;
+  const deps=oc.ptsD.map(q=>q.dep);
+  if(!(rng(deps)>0.5&&wz!==wx))return null;
+  // przekrój musi mieścić się w grubości płyty (inaczej to dekoracja / profil z umowną grubością - zostaje dotychczasowa bryła)
+  const T0=d.sm===2?d.s[1]:d.sm===0?d.s[0]:d.s[2];
+  if(Math.min(...deps)<-0.5||Math.max(...deps)>T0+0.5)return null;
+  const prof=[];
+  for(const q of oc.ptsD){
+    const a=[wz?q.z:q.x,q.dep],l=prof[prof.length-1];
+    if(!l||Math.hypot(a[0]-l[0],a[1]-l[1])>1e-3)prof.push(a);
+  }
+  if(prof.length>1&&Math.hypot(prof[0][0]-prof[prof.length-1][0],prof[0][1]-prof[prof.length-1][1])<1e-3)prof.pop();
+  if(prof.length<3||areaOf(prof.map(a=>({x:a[0],z:a[1]})))<1)return null;
+  // układ lokalny jak w makeCutoutGeometry: fx - ułamek VISINA (PTX), fz - ułamek DUBINA (PTZ), t - grubość od środka
+  let V,D,T,L,post;
+  if(d.sm===2){V=d.s[0];T=d.s[1];D=d.s[2];L=(fx,fz,t)=>[fx*V-V/2,fz*D-D/2,t];post=g=>g.rotateX(-Math.PI/2)}
+  else if(d.sm===0){T=d.s[0];V=d.s[1];D=d.s[2];L=(fx,fz,t)=>[-(fz*D-D/2),fx*V-V/2,t];post=g=>g.rotateY(-Math.PI/2)}
+  else{D=d.s[0];V=d.s[1];T=d.s[2];L=(fx,fz,t)=>[fz*D-D/2,fx*V-V/2,t];post=null}
+  V=V||1;D=D||1;T=T||1;
+  const tz=dep=>d.sm===0?T/2-dep:dep-T/2;
+  const F=wz?(a,dep,k)=>L(k,a/D,tz(dep)):(a,dep,k)=>L(a/V,k,tz(dep));
+  const g=solidOf([{loops:[prof],F,kA:0,kB:1}]);
+  if(!g)return null;
+  if(post)xformGeo(g,post);
+  g.computeBoundingBox();
+  return g;
+}
+
+function makeCutoutGeometry(d){
+  if(d.shape==='cyl'||!d.curveData)return null;
+  if(d.sm!==0&&d.sm!==1&&d.sm!==2)return null;
+  const curves=parseCurves(d.curveData);
+  if(!isLoftCandidate(d)){
+    const pg=makeProfileGeometry(d,curves);
+    if(pg)return pg;
+  }
+  const cs=splitOutlineAndHoles(curves);
+  if(!cs||!hasCustomContour(cs.outer))return null;
+  const bb0=bboxOf(cs.outer);
+  // zdegenerowany kontur (np. wszystkie punkty na jednej linii) -> zwykły prostopadłościan
+  if(areaOf(cs.outer)<0.01*Math.max(bb0.maxX-bb0.minX,1)*Math.max(bb0.maxZ-bb0.minZ,1))return null;
+
+  const b=bboxOf(cs.outer);
+  const spanX=Math.max(b.maxX-b.minX,1),spanZ=Math.max(b.maxZ-b.minZ,1);
+  let toUV,T,post;
+  if(d.sm===2){
+    const W=d.s[0],D=d.s[2];T=d.s[1];
+    toUV=p=>new THREE.Vector2((((p.x-b.minX)/spanX)*W-W/2)*S,(((p.z-b.minZ)/spanZ)*D-D/2)*S);
+    post=g=>g.rotateX(-Math.PI/2);
+  }else if(d.sm===0){
+    const H=d.s[1],D=d.s[2];T=d.s[0];
+    toUV=p=>new THREE.Vector2(-(((p.z-b.minZ)/spanZ)*D-D/2)*S,(((p.x-b.minX)/spanX)*H-H/2)*S);
+    post=g=>g.rotateY(-Math.PI/2);
+  }else{
+    const W=d.s[0],H=d.s[1];T=d.s[2];
+    toUV=p=>new THREE.Vector2((((p.z-b.minZ)/spanZ)*W-W/2)*S,(((p.x-b.minX)/spanX)*H-H/2)*S);
+    post=g=>g;
+  }
+  // płyta z dwiema różnymi krzywymi (np. ścięta krawędź): bryła rozpięta między powierzchniami
+  if(cs.back&&!cs.holes.length&&Math.abs(Math.abs(cs.back.depth-cs.outerDepth)-T)<0.6){
+    const g2=loftTwoSurfaces(cs.outer,cs.back.pts,cs.outerDepth,cs.back.depth,toUV,T,d.sm);
+    if(g2){post(g2);g2.computeBoundingBox();return g2}
+  }
+  const shape=new THREE.Shape(cs.outer.map(toUV));
+  cs.holes.forEach(h=>shape.holes.push(new THREE.Path(h.map(toUV))));
+
+  const geo=new THREE.ExtrudeGeometry(shape,{depth:T*S,bevelEnabled:false});
+  geo.translate(0,0,-(T*S)/2);
+  post(geo);
+  geo.computeBoundingBox();
+  return geo;
+}
+
+// klucz cache: pełny hash tekstu krzywych zamiast samej długości
+function hashStr(s){let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;return (h>>>0).toString(36)}
+
+
+// Element "wyciągnięty": przekrój (CURVE=-1) + ta sama krzywa na innej głębokości (CURVE=0) = długość/wysokość.
+// Układ lokalny formatki: u = głębokość krzywej (oś X formatki), PTX -> oś Y, PTZ -> oś Z (Z = DZPOS - PTZ).
+// Wyprowadzone z plików Gieta_D_Lewa/Prawa (ZKUT=90, DKUT=0/90) oraz E9_D_3DRW_zobal (bez obrotów).
+function makeLoft(d){
+  if(d.shape==='cyl'||!d.curveData||!d.ad)return null;
+  const a=d.ad;
+  if(a.sm!==0||a.xkut)return null;
+  const rot=Math.abs(a.zkut-90)<1e-6?'z90':(Math.abs(a.zkut)<1e-6&&!a.dkut?'none':null);
+  if(!rot)return null;
+  const curves=parseCurves(d.curveData);
+  const outer=curves.find(c=>c.id===-1&&c.pts.length>=3);
+  if(!outer||areaOf(outer.pts)<1)return null;
+  let len=0,hasCopy=false;
+  for(const c of curves){
+    if(c===outer||c.id<0||c.open||c.pts.length!==outer.pts.length)continue;
+    if(!c.pts.every((q,i)=>Math.hypot(q.x-outer.pts[i].x,q.z-outer.pts[i].z)<0.5))continue;
+    hasCopy=true;
+    len=Math.max(len,Math.abs(c.depth-outer.depth));
+  }
+  // długość z zmiennej DULJINA=SELF.SIRINA (szerokość elementu), gdy krzywa nie niesie głębokości
+  if(len<=1&&hasCopy&&/DULJINA=SELF\.SIRINA/i.test(d.curveData)&&d.esir>1)len=d.esir;
+  if(len<=1)return null;
+  let geo=null;
+  // podcięcie (np. „100 x 70” na dole boku giętego): punkty przekroju podniesione (PTDEPTH > 0) -
+  // dolny pas bez tych punktów, wyżej pełny przekrój (jak w VORANI podglad3d_szablon)
+  {
+    const d0=outer.depth,pd=outer.ptsD||[],n=pd.length,up=i=>pd[i].dep>d0+0.5&&pd[i].dep<d0+len-0.5;
+    const ileUp=pd.filter((q,i)=>up(i)).length;
+    if(ileUp>=2&&ileUp<n-2){
+      const h=Math.max(...pd.filter((q,i)=>up(i)).map(q=>q.dep))-d0,dol=[];
+      // h < 3 mm: szum głębokości na narożnikach Béziera (np. materac: 0,5-1,3 mm) to nie podcięcie
+      if(h>=3)pd.forEach((q,i)=>{if(up(i))return;const l=dol[dol.length-1];if(!l||Math.hypot(q.x-l.x,q.z-l.z)>1e-3)dol.push(q)});
+      if(dol.length>1&&Math.hypot(dol[0].x-dol[dol.length-1].x,dol[0].z-dol[dol.length-1].z)<1e-3)dol.pop();
+      if(dol.length>=3&&areaOf(dol)>=1){
+        // ten sam układ co gałęzie niżej: (PTX, PTZ, głębokość krzywej) -> lokalne mm formatki
+        const th=(a.dkut||0)*Math.PI/180,cs=Math.cos(th),sn=Math.sin(th);
+        const Fp=rot==='z90'
+          ?(x,z,dd)=>{const X=-x,Z=-z;return [a.x+X*cs+Z*sn,a.y+dd,a.z-X*sn+Z*cs]}
+          :(x,z,dd)=>[a.x+dd,a.y+x,a.z-z];
+        let s=0;
+        while(s<n&&!(up(s)&&!up((s-1+n)%n)))s++;
+        const sufit=[];
+        for(let i=0;i<n&&up((s+i)%n);i++){const q=pd[(s+i)%n];sufit.push(Fp(q.x,q.z,d0+h))}
+        geo=solidOf([
+          {loops:[dol.map(q=>[q.x,q.z])],F:Fp,kA:d0,kB:d0+h,noCapB:true,noSegB:true},
+          {loops:[outer.pts.map(q=>[q.x,q.z])],F:Fp,kA:d0+h,kB:d0+len,noSegA:true}
+        ],sufit.length>=2?[sufit]:[]);
+      }
+    }
+  }
+  if(geo){
+    // bryła z podcięciem już gotowa
+  }else if(rot==='z90'){
+    // DKUT: obrót wokół osi pionowej wokół punktu zaczepienia (sprawdzone dla 0 i 90)
+    const th=(a.dkut||0)*Math.PI/180,cs=Math.cos(th),sn=Math.sin(th);
+    const shape=new THREE.Shape(outer.pts.map(p=>{
+      const X=-p.x,Z=-p.z;
+      return new THREE.Vector2((a.x+X*cs+Z*sn)*S,-(a.z-X*sn+Z*cs)*S);
+    }));
+    geo=new THREE.ExtrudeGeometry(shape,{depth:len*S,bevelEnabled:false});
+    geo.rotateX(-Math.PI/2);
+    geo.translate(0,(a.y+outer.depth)*S,0);
+  }else{
+    // przekrój w płaszczyźnie (Y,Z), wyciągnięty wzdłuż X
+    const shape=new THREE.Shape(outer.pts.map(p=>new THREE.Vector2(-(a.z-p.z)*S,(a.y+p.x)*S)));
+    geo=new THREE.ExtrudeGeometry(shape,{depth:len*S,bevelEnabled:false});
+    geo.rotateY(Math.PI/2);
+    geo.translate((a.x+outer.depth)*S,0,0);
+  }
+  geo.computeBoundingBox();
+  const bb=geo.boundingBox.clone(),c=bb.getCenter(new THREE.Vector3()),sz=bb.getSize(new THREE.Vector3());
+  xformGeo(geo,g=>g.translate(-c.x,-c.y,-c.z));
+  geo.computeBoundingBox();
+  return {geo,m:[bb.min.x/S,bb.min.y/S,bb.min.z/S],s:[sz.x/S,sz.y/S,sz.z/S]};
+}
+
+function shouldDrawEdges(d,totalCount){
+  if(d.wall)return false;
+  if(d.shape==='cyl')return false;
+  const maxDim=Math.max(d.s[0]||0,d.s[1]||0,d.s[2]||0);
+  if(totalCount>400&&maxDim<60)return false;
+  return true;
+}
+
+function geoFor(d,withEdges){
+  const key=d.loftGeo
+    ?'l'+d.s.join('_')+'_k'+hashStr(d.curveData)
+    :d.shape==='cyl'
+    ?'c'+d.s[0]+'_'+d.s[1]
+    :'b'+d.s.join('_')+'_'+(d.sm||0)+(d.curveData?'_k'+hashStr(d.curveData):'');
+  let g=geoCache.get(key);
+  if(!g){
+    const geo=d.loftGeo
+      ?d.loftGeo
+      :d.shape==='cyl'
+      ?new THREE.CylinderGeometry(d.s[0]/2*S,d.s[0]/2*S,d.s[1]*S,18)
+      :(makeCutoutGeometry(d)||new THREE.BoxGeometry(d.s[0]*S,d.s[1]*S,d.s[2]*S));
+    g={geo,edges:withEdges?(geo.userData.edges||new THREE.EdgesGeometry(geo,28)):null};
+    geoCache.set(key,g);
+  }else if(withEdges&&!g.edges){
+    g.edges=g.geo.userData.edges||new THREE.EdgesGeometry(g.geo,28);
+  }
+  return g;
+}
+function matFor(col,st,isWall){
+  const k=st==='s'?'s':col+'_'+st+(isWall?'_w':'');
+  let m=matCache.get(k);
+  if(m)return m;
+  m=new THREE.MeshLambertMaterial({
+    color:st==='s'?0xffc400:col,
+    map:st!=='s'&&isWall?wallHatchTex:null,
+    side:THREE.DoubleSide,
+    polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1
+  });
+  if(st==='x'){m.transparent=true;m.opacity=.22;m.depthWrite=false}
+  matCache.set(k,m);
+  return m;
+}
+function disposeScene(){
+  while(group.children.length)group.remove(group.children[0]);
+  while(ogroup&&ogroup.children.length){const o=ogroup.children[0];ogroup.remove(o);if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()}
+  geoCache.forEach(g=>{g.geo.dispose();if(g.edges)g.edges.dispose()});geoCache.clear();
+  matCache.forEach(m=>m.dispose());matCache.clear();
+}
+
+function init(){
+  center=new THREE.Vector3();
+  wallHatchTex=makeWallHatchTexture();
+  edgeMats={n:new THREE.LineBasicMaterial({color:0x10151a}),s:new THREE.LineBasicMaterial({color:0xd00000})};
+  const v=$('view');
+  scene=new THREE.Scene();
+  scene.background=new THREE.Color(0xeef1f4);
+  cam=new THREE.PerspectiveCamera(40,1,.01,200);
+  ren=new THREE.WebGLRenderer({antialias:true});
+  ren.setPixelRatio(Math.min(devicePixelRatio,1.5));
+  v.appendChild(ren.domElement);
+
+  ctl=new THREE.OrbitControls(cam,ren.domElement);
+  ctl.enableDamping=true;
+  ctl.dampingFactor=.12;
+  ctl.addEventListener('change',need);
+
+  scene.add(new THREE.HemisphereLight(0xffffff,0x8a8f99,.88));
+  const d=new THREE.DirectionalLight(0xffffff,.62);
+  d.position.set(3,5,4);
+  scene.add(d);
+
+  group=new THREE.Group();
+  scene.add(group);
+  ogroup=new THREE.Group();
+  scene.add(ogroup);
+
+  new ResizeObserver(resize).observe(v);
+  resize();
+
+  const dom=ren.domElement, ptrs=new Set();
+  let p0=null;
+  dom.addEventListener('pointerdown',e=>{
+    ptrs.add(e.pointerId);
+    if(ptrs.size>1||e.button!==0){p0=null;return}
+    p0={x:e.clientX,y:e.clientY,t:Date.now()};
+  });
+  dom.addEventListener('pointerup',e=>{
+    const ok=p0&&ptrs.size===1;
+    ptrs.delete(e.pointerId);
+    if(ok){
+      const mv=Math.hypot(e.clientX-p0.x,e.clientY-p0.y);
+      if(mv<7&&Date.now()-p0.t<600)pick(e);
+    }
+    p0=null;
+  });
+  dom.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);p0=null});
+  ctl.addEventListener('start',()=>{anim=null});
+
+  initCube();
+  (function loop(){
+    requestAnimationFrame(loop);
+    if(anim){stepAnim();dirty=true}
+    const moved=ctl.update();
+    if(moved||dirty){
+      dirty=false;
+      ren.render(scene,cam);
+      updateLabs();
+      renderCube();
+    }
+  })();
+}
+function resize(){
+  const v=$('view');
+  const w=v.clientWidth,h=v.clientHeight;
+  if(!w||!h)return;
+  viewW=w;viewH=h;
+  ren.setSize(w,h);
+  cam.aspect=w/h;
+  cam.updateProjectionMatrix();
+  need();
+}
+
+function colorFor(b){
+  if(b.wall)return 0xc7d0d8;
+  if(b.tip===3)return 0x5b8fd9; // cokół (TIPDASKE=3) - kolor jak fronty
+  if(b.tip===4||b.tip===108)return 0x2f8f83; // blat (TIPDASKE=4) i panel wnękowy / backsplash (TIPDASKE=108)
+  const n=(b.name||'').toLowerCase(),p=(b.parent||'').toLowerCase();
+  if(/profil/.test(p+n))return 0x4d5359; // profile uchwytowe (np. Zobal) - ciemny szary
+  if(/uchwyt/.test(p+n))return 0x8d98a5;
+  if(b.fr)return 0x5b8fd9;
+  if(b.shape==='cyl'||/nozka|nóżk|stopk|axilo/.test(p+n))return 0x2b2f33;
+  if(/front|drzw|czo[lł]o|fr_/.test(n))return 0x5b8fd9;
+  if(/plecy|hdf|back/.test(n))return 0xa7a398;
+  if(/p[oó][lł]k|shelf/.test(n))return 0xe3c48b;
+  return 0xd6a96a;
+}
+
+// autor projektu wg wersji pliku Corpusa (jak w Podglad_desktop): 16 - Michał, 17 - Dominika
+function setAuthor(v){
+  const el=$('author');
+  if(v===17){el.textContent='Projekt: Dominika';el.className='author dom'}
+  else if(v===16){el.textContent='Projekt: Michał';el.className='author mic'}
+  else if(v){el.textContent='Projekt: ver '+v;el.className='author unk'}
+  else{el.hidden=true;return}
+  el.hidden=false;
+}
+
+function build(list,label){
+  clearLabs();
+  disposeScene();
+  boards=[];
+  orients=[];
+  mode='project';
+  activeCab=-1;
+  clearSel();
+  listCab=-2;
+
+  const totalCount=list.length;
+
+  list.forEach((d,i)=>{
+    if(d.marker){
+      const Mm=new THREE.Matrix4();Mm.fromArray(d.M);
+      const cv=document.createElement('canvas');cv.width=256;cv.height=64;
+      const cx=cv.getContext('2d');
+      cx.font='bold 46px Arial';cx.textAlign='center';cx.textBaseline='middle';
+      cx.lineWidth=7;cx.strokeStyle='#ffffff';cx.strokeText(d.text,128,34);
+      cx.fillStyle=d.text==='SERVO'?'#d35400':'#7b2cbf';cx.fillText(d.text,128,34);
+      const tex=new THREE.CanvasTexture(cv);
+      const mk=new THREE.Mesh(new THREE.PlaneGeometry(0.26,0.065),
+        new THREE.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,side:THREE.FrontSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));
+      const pos=new THREE.Vector3(d.c[0],d.c[1],1.5).applyMatrix4(Mm).multiplyScalar(S);
+      mk.position.copy(pos);
+      mk.quaternion.setFromRotationMatrix(Mm);
+      {  // napis zawsze poziomo (pion = oś Y świata), płaszczyzna zostaje na froncie
+        const nz=new THREE.Vector3(0,0,1).applyQuaternion(mk.quaternion).normalize();
+        if(Math.abs(nz.y)<0.9){
+          const bx=new THREE.Vector3(0,1,0).cross(nz).normalize(),by=nz.clone().cross(bx);
+          mk.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(bx,by,nz));
+        }
+      }
+      ogroup.add(mk);
+      orients.push({obj:mk,base:pos.clone(),cab:d.cab||0,mk:true});
+      return;
+    }
+    if(d.orient){
+      const cs=parseCurves(d.curveData).filter(c=>c.pts.length>=2);
+      const P=[];
+      cs.forEach(c=>{
+        for(let k=0;k+1<c.pts.length;k++){
+          const a=c.pts[k],b=c.pts[k+1];
+          P.push(a.z*S,a.x*S,0,b.z*S,b.x*S,0);
+        }
+      });
+      if(!P.length)return;
+      const gg=new THREE.BufferGeometry();
+      gg.setAttribute('position',new THREE.Float32BufferAttribute(P,3));
+      const Mo=new THREE.Matrix4();
+      Mo.fromArray(d.M);
+      const ln=new THREE.LineSegments(gg,new THREE.LineBasicMaterial({color:0x10151a}));
+      const pos=new THREE.Vector3(d.m[0],d.m[1],d.m[2]+1).applyMatrix4(Mo).multiplyScalar(S);
+      ln.position.copy(pos);
+      ln.quaternion.setFromRotationMatrix(Mo);
+      ogroup.add(ln);
+      orients.push({obj:ln,base:pos.clone(),cab:d.cab||0});
+      return;
+    }
+    const lo=makeLoft(d);
+    if(lo){d.m=lo.m;d.s=lo.s;d.loftGeo=lo.geo}
+    const M=new THREE.Matrix4();
+    if(d.M)M.fromArray(d.M);
+
+    const col=colorFor(d);
+    const withEdges=shouldDrawEdges(d,totalCount);
+    const g=geoFor(d,withEdges);
+    const m=new THREE.Mesh(g.geo,matFor(col,'n',!!d.wall));
+    const c=new THREE.Vector3(d.m[0]+d.s[0]/2,d.m[1]+d.s[1]/2,d.m[2]+d.s[2]/2)
+      .applyMatrix4(M)
+      .multiplyScalar(S);
+    m.position.copy(c);
+    m.quaternion.setFromRotationMatrix(M);
+    m.userData.i=boards.length;
+
+    let e=null;
+    if(g.edges){
+      e=new THREE.LineSegments(g.edges,edgeMats.n);
+      m.add(e);
+    }
+    group.add(m);
+
+    boards.push(Object.assign({},d,{mesh:m,edge:e,base:c.clone(),hidden:false,col,st:'n'}));
+  });
+
+  docName=label;
+  setAuthor(list.ver);
+  $('ex').value=0;
+  exVal=0;
+  xray=false;
+  $('bX').classList.remove('on');
+  $('cFr').checked=false;
+  $('cWa').checked=false;
+
+  makeAnnotations(list.cabs&&list.cabs.length?list.cabs:[{name:label}]);
+  syncModeUI();
+  recalcBoundsAndCamera('iso',true);
+  refresh();
+}
+
+const _bm=new THREE.Matrix4(), _one=new THREE.Vector3(1,1,1);
+function boxOfBoard(b,exploded){
+  const g=b.mesh.geometry;
+  if(!g.boundingBox)g.computeBoundingBox();
+  _bm.compose(exploded?b.mesh.position:b.base,b.mesh.quaternion,_one);
+  return g.boundingBox.clone().applyMatrix4(_bm);
+}
+
+function visibleBoards(){
+  return boards.filter(b=>b.mesh&&b.mesh.visible);
+}
+
+function recalcBoundsAndCamera(viewName='iso',instant=false){
+  const visList=visibleBoards();
+  const box=new THREE.Box3();
+  (visList.length?visList:boards).forEach(b=>box.union(boxOfBoard(b,true)));
+  if(!box.isEmpty()){
+    box.getCenter(center);
+    const sz=box.getSize(new THREE.Vector3());
+    radius=Math.max(sz.length()/2,.12);
+  }else{
+    center.set(0,0,0);
+    radius=1;
+  }
+  ctl.minDistance=radius*0.08;
+  ctl.maxDistance=radius*25;
+  if(instant)setView(viewName);
+  else flyTo(dirForView(viewName));
+}
+
+function dirForView(n){
+  const dirs={front:[0,0,1],back:[0,0,-1],left:[-1,0,0],right:[1,0,0],iso:[1,.8,1],reset:[1,.8,1]};
+  return new THREE.Vector3(...(dirs[n]||dirs.iso)).normalize();
+}
+
+function flyTo(dv){
+  dv=dv.clone().normalize();
+  if(Math.abs(dv.y)>0.999){dv.z+=0.001;dv.normalize()}
+  const dist=radius/Math.sin(THREE.MathUtils.degToRad(cam.fov/2))*1.05;
+  cam.near=Math.max(dist/100,0.01);
+  cam.far=Math.max(dist*100,100);
+  cam.updateProjectionMatrix();
+  const d0=Math.max(cam.position.distanceTo(ctl.target),0.05);
+  const from=cam.position.clone().sub(ctl.target);
+  if(from.lengthSq()<1e-9)from.set(1,.8,1);
+  from.normalize();
+  anim={
+    t0:performance.now(),
+    from,
+    q:new THREE.Quaternion().setFromUnitVectors(from,dv),
+    target0:ctl.target.clone(),
+    target1:center.clone(),
+    dist,
+    d0
+  };
+  need();
+}
+const _qi=new THREE.Quaternion(), _qs=new THREE.Quaternion(), _dv=new THREE.Vector3();
+function stepAnim(){
+  if(!anim)return;
+  const k=Math.min(1,(performance.now()-anim.t0)/350);
+  const e=k*k*(3-2*k);
+  _qs.copy(_qi.identity()).slerp(anim.q,e);
+  _dv.copy(anim.from).applyQuaternion(_qs);
+  ctl.target.lerpVectors(anim.target0,anim.target1,e);
+  cam.position.copy(ctl.target).addScaledVector(_dv,anim.d0+(anim.dist-anim.d0)*e);
+  if(k>=1)anim=null;
+}
+
+function initCube(){
+  const box=$('cube'),N=112;
+  cubeRen=new THREE.WebGLRenderer({antialias:true,alpha:true});
+  cubeRen.setPixelRatio(Math.min(devicePixelRatio,1.5));
+  cubeRen.setSize(N,N);
+  box.appendChild(cubeRen.domElement);
+
+  cubeScene=new THREE.Scene();
+  cubeCam=new THREE.PerspectiveCamera(30,1,.1,30);
+  const E=.2,L=1-2*E,base={1:0xf4f6f8,2:0xc9d0d8,3:0xa9b3be};
+
+  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(let k=-1;k<=1;k++){
+    if(!i&&!j&&!k)continue;
+    const n=Math.abs(i)+Math.abs(j)+Math.abs(k);
+    const g=new THREE.BoxGeometry(i?E:L,j?E:L,k?E:L);
+    const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:base[n]}));
+    m.position.set(i*(.5-E/2),j*(.5-E/2),k*(.5-E/2));
+    m.userData={dir:new THREE.Vector3(i,j,k),base:base[n]};
+    m.add(new THREE.LineSegments(new THREE.EdgesGeometry(g),new THREE.LineBasicMaterial({color:0x10151a})));
+    cubeScene.add(m);
+    cubeZones.push(m);
+  }
+
+  [['PRZÓD',[0,0,1]],['TYŁ',[0,0,-1]],['PRAWY',[1,0,0]],['LEWY',[-1,0,0]],['GÓRA',[0,1,0]],['DÓŁ',[0,-1,0]]].forEach(([t,n])=>{
+    const c=document.createElement('canvas');
+    c.width=c.height=128;
+    const x=c.getContext('2d');
+    x.fillStyle='#10151a';
+    x.font='bold 30px Arial';
+    x.textAlign='center';
+    x.textBaseline='middle';
+    x.fillText(t,64,66);
+    const pl=new THREE.Mesh(
+      new THREE.PlaneGeometry(L,L),
+      new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false})
+    );
+    const nv=v3(...n);
+    pl.position.copy(nv).multiplyScalar(.503);
+    pl.up.set(0,n[1]>0?0:(n[1]<0?0:1),n[1]>0?-1:(n[1]<0?1:0));
+    pl.lookAt(nv.clone().multiplyScalar(2));
+    pl.renderOrder=2;
+    cubeScene.add(pl);
+  });
+
+  const rc=new THREE.Raycaster(),el=cubeRen.domElement;
+  const hit=e=>{
+    const r=el.getBoundingClientRect();
+    rc.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1),cubeCam);
+    const h=rc.intersectObjects(cubeZones,false)[0];
+    return h&&h.object;
+  };
+  const setHover=o=>{
+    if(cubeHover===o)return;
+    if(cubeHover)cubeHover.material.color.setHex(cubeHover.userData.base);
+    cubeHover=o;
+    if(o)o.material.color.setHex(0xffc400);
+    need();
+  };
+  el.addEventListener('pointermove',e=>setHover(hit(e)));
+  el.addEventListener('pointerleave',()=>setHover(null));
+  el.addEventListener('click',e=>{
+    const o=hit(e);
+    if(o&&boards.length)flyTo(o.userData.dir);
+  });
+}
+const _cd=new THREE.Vector3();
+function renderCube(){
+  _cd.copy(cam.position).sub(ctl.target);
+  if(_cd.lengthSq()<1e-9)_cd.set(1,.8,1);
+  cubeCam.position.copy(_cd.normalize().multiplyScalar(3.8));
+  cubeCam.up.copy(cam.up);
+  cubeCam.lookAt(0,0,0);
+  cubeRen.render(cubeScene,cubeCam);
+}
+function setView(n){
+  const dv=dirForView(n);
+  const dist=radius/Math.sin(THREE.MathUtils.degToRad(cam.fov/2))*1.05;
+  cam.near=Math.max(dist/100,0.01);
+  cam.far=Math.max(dist*100,100);
+  cam.updateProjectionMatrix();
+  cam.position.copy(center).addScaledVector(dv,dist);
+  ctl.target.copy(center);
+  ctl.update();
+  need();
+}
+const v3=(x,y,z)=>new THREE.Vector3(x,y,z);
+
+function clearLabs(){
+  $('labs').innerHTML='';
+  labEls=[];
+  if(dimGroup){
+    dimGroup.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()});
+    scene.remove(dimGroup);
+  }
+  dimGroup=new THREE.Group();
+  dimGroups=[];
+  scene.add(dimGroup);
+}
+function shouldShowCabDims(ci){
+  if(exVal>0)return false;
+  if(mode==='cabinet')return ci===activeCab;
+  return sel>=0&&!!boards[sel]&&(boards[sel].cab||0)===ci;
+}
+function addLab(text,pos,cls,ci){
+  const el=document.createElement('div');
+  el.className='lab '+cls;
+  el.textContent=text;
+  $('labs').appendChild(el);
+  labEls.push({el,pos,dim:cls==='dim',cab:ci,vis:false});
+}
+function dimLine(ca,cb,a,b,perp,tk,ci){
+  const t=perp.clone().multiplyScalar(tk);
+  const pts=[ca,a,cb,b,a,b,a.clone().add(t),a.clone().sub(t),b.clone().add(t),b.clone().sub(t)];
+  const l=new THREE.LineSegments(
+    new THREE.BufferGeometry().setFromPoints(pts),
+    new THREE.LineBasicMaterial({color:0xd00000,depthTest:false})
+  );
+  l.renderOrder=10;
+  dimGroups[ci].add(l);
+  addLab(String(Math.round(a.distanceTo(b)/S)),a.clone().add(b).multiplyScalar(.5),'dim',ci);
+}
+function makeAnnotations(cl){
+  const names={},seen={};
+  cl.forEach(c=>names[c.name]=(names[c.name]||0)+1);
+  cl.forEach((c,ci)=>{
+    const A=new THREE.Box3(),B=new THREE.Box3();
+    let any=false;
+    boards.forEach(b=>{
+      if((b.cab||0)!==ci||b.wall)return;
+      const bx=boxOfBoard(b,false);
+      A.union(bx);
+      if(!(b.shape==='cyl'||/uchwyt/i.test(b.parent)))B.union(bx);
+      any=true;
+    });
+    if(!any||B.isEmpty())return;
+    const g=new THREE.Group();
+    dimGroup.add(g);
+    dimGroups[ci]=g;
+    const off=Math.max(A.getSize(new THREE.Vector3()).length()*0.07,0.05),tk=off*0.18;
+    const x0=B.min.x,x1=B.max.x,z0=B.min.z,z1=B.max.z,y0=A.min.y,y1=A.max.y;
+    const nm=names[c.name]>1?c.name+' #'+(seen[c.name]=(seen[c.name]||0)+1):c.name;
+    const nom=c.w&&c.h&&c.d?'\n'+Math.round(num(c.w))+' × '+Math.round(num(c.h))+' × '+Math.round(num(c.d))+' mm':'';
+    addLab(nm+nom,v3((x0+x1)/2,y1+off*2.4,(z0+z1)/2),'cab',ci);
+    dimLine(v3(x0,y1,z1),v3(x1,y1,z1),v3(x0,y1+off,z1),v3(x1,y1+off,z1),v3(0,1,0),tk,ci);
+    dimLine(v3(x0,y0,z1),v3(x0,y1,z1),v3(x0-off,y0,z1),v3(x0-off,y1,z1),v3(1,0,0),tk,ci);
+    dimLine(v3(x1,y0,z0),v3(x1,y0,z1),v3(x1+off,y0,z0),v3(x1+off,y0,z1),v3(0,1,0),tk,ci);
+  });
+}
+const _lp=new THREE.Vector3();
+const _mp=new THREE.Vector3();
+function updateLabs(){
+  const mkOn=$('cMk').checked&&!$('cFr').checked;
+  for(const l of labEls){
+    if(l.mk){
+      let ok=mkOn&&(mode==='project'||l.cab===activeCab);
+      if(ok){
+        _mp.copy(l.pos).sub(center).multiplyScalar(1+exVal/100*0.9).add(center).project(cam);
+        ok=_mp.z<1;
+      }
+      if(!ok){if(l.vis){l.el.style.display='none';l.vis=false}continue}
+      if(!l.vis){l.el.style.display='block';l.vis=true}
+      l.el.style.left=((_mp.x+1)/2*viewW)+'px';
+      l.el.style.top=((1-_mp.y)/2*viewH)+'px';
+      continue;
+    }
+    if(!shouldShowCabDims(l.cab)){
+      if(l.vis){l.el.style.display='none';l.vis=false}
+      continue;
+    }
+    _lp.copy(l.pos).project(cam);
+    if(_lp.z>=1){
+      if(l.vis){l.el.style.display='none';l.vis=false}
+      continue;
+    }
+    if(!l.vis){l.el.style.display='block';l.vis=true}
+    l.el.style.left=((_lp.x+1)/2*viewW)+'px';
+    l.el.style.top=((1-_lp.y)/2*viewH)+'px';
+  }
+}
+
+function currentCabIndex(){
+  if(mode==='cabinet')return activeCab;
+  return sel>=0?(boards[sel].cab||0):-1;
+}
+
+function enterCabinetEditor(ci){
+  if(ci<0||!boards.some(b=>(b.cab||0)===ci))return;
+  mode='cabinet';
+  activeCab=ci;
+  clearSel();
+  listCab=-2;
+  syncModeUI();
+  refresh();
+  recalcBoundsAndCamera('iso',false);
+}
+
+function exitCabinetEditor(){
+  const prevCab=activeCab;
+  mode='project';
+  activeCab=-1;
+  listCab=-2;
+  syncModeUI();
+  refresh();
+  if(prevCab>=0){
+    const first=boards.findIndex(b=>(b.cab||0)===prevCab&&b.mesh.visible);
+    if(first>=0){
+      sel=first;
+      selSet=new Set(groupOf(first));
+      refresh();
+    }
+  }
+  recalcBoundsAndCamera('iso',false);
+}
+
+function syncModeUI(){
+  const isCab=mode==='cabinet';
+  const pill=$('modePill');
+  pill.textContent=isCab?'Tryb: Edytor szafki':'Tryb: Projekt';
+  pill.classList.toggle('cab',isCab);
+
+  $('bEditCab').hidden=isCab;
+  $('bBackProj').hidden=!isCab;
+
+  const ci=currentCabIndex();
+  $('bEditCab').disabled=ci<0;
+  $('bList').disabled=ci<0;
+  if(ci<0)$('list').classList.remove('open');
+
+  document.querySelectorAll('[data-lv="cab"]').forEach(btn=>{
+    btn.disabled=isCab;
+    if(isCab&&selLevel==='cab'){
+      selLevel='board';
+      document.querySelectorAll('[data-lv]').forEach(x=>x.classList.toggle('on',x.dataset.lv==='board'));
+    }
+  });
+
+  if(isCab){
+    const cabTitle=boards.find(b=>(b.cab||0)===activeCab)?.parent.split(' / ')[0]||('Szafka #'+(activeCab+1));
+    $('title').textContent='Edytor szafki: '+cabTitle+' ('+docName+')';
+  }else{
+    $('title').textContent=(docName||'Projekt')+' — formatek: '+boards.filter(isPart).length;
+  }
+}
+
+function applyExplode(){
+  exVal=+$('ex').value;
+  const k=exVal/100*0.9;
+  for(const b of boards){
+    if(b.wall)b.mesh.position.copy(b.base);
+    else b.mesh.position.copy(b.base).sub(center).multiplyScalar(1+k).add(center);
+  }
+  for(const o of orients)o.obj.position.copy(o.base).sub(center).multiplyScalar(1+k).add(center);
+  dimGroups.forEach((g,idx)=>{if(g)g.visible=shouldShowCabDims(idx)});
+  need();
+}
+
+function updateInfo(){
+  const info=$('info');
+  if(sel>=0&&selSet.size>1){
+    const b=boards[sel],parts=b.parent.split(' / ');
+    const nm=selLevel==='cab'?parts[0]:(parts[1]||parts[0]+' (korpus)');
+    const bx=new THREE.Box3();
+    let n=0;
+    selSet.forEach(i=>{const x=boards[i];if(x.mesh.visible){bx.union(boxOfBoard(x,false));n++}});
+    const z=bx.isEmpty()?new THREE.Vector3():bx.getSize(new THREE.Vector3()).multiplyScalar(1/S);
+    info.style.display='block';
+    info.innerHTML='<b></b><br>Zaznaczono formatek: '+n+'<br>Gabaryt: '+Math.round(z.x)+' × '+Math.round(z.y)+' × '+Math.round(z.z)+' mm<div class="sub">Szafka: <span></span></div>';
+    info.querySelector('b').textContent=nm;
+    info.querySelector('span').textContent=parts[0];
+  }else if(sel>=0){
+    const b=boards[sel];
+    const a=[...b.s].sort((x,y)=>y-x).map(v=>Math.round(v*10)/10);
+    info.style.display='block';
+    info.innerHTML='<b></b><br>Wymiary: '+a[0]+' × '+a[1]+' × '+a[2]+' mm<div class="sub">Typ: <span></span></div><div class="sub">Materiał: <span></span></div><div class="sub">Element nadrzędny: <span></span></div>';
+    info.querySelector('b').textContent=b.name;
+    const subs=info.querySelectorAll('span');
+    subs[0].textContent=b.wall?'Ściana':'Element zabudowy';
+    subs[1].textContent=b.mat||'brak';
+    subs[2].textContent=b.parent;
+  }else{
+    info.style.display='none';
+  }
+}
+
+function refresh(){
+  const ci=currentCabIndex();
+  if(ci!==listCab)buildList();
+  $('bList').disabled=ci<0;
+  $('bEditCab').disabled=mode==='cabinet'||ci<0;
+  $('bHide').disabled=sel<0||selSet.size===0;
+  if(ci<0)$('list').classList.remove('open');
+
+  const hideFr=$('cFr').checked;
+  const hideWa=$('cWa').checked;
+  boards.forEach((b,i)=>{
+    const inScope=mode==='project'||(b.cab||0)===activeCab;
+    b.mesh.visible=inScope&&!b.hidden&&!(hideFr&&b.fr)&&!(hideWa&&b.wall);
+    const s=selSet.has(i);
+    const st=s?'s':(xray?'x':'n');
+    if(b.st!==st){
+      b.st=st;
+      b.mesh.material=matFor(b.col,st,!!b.wall);
+      if(b.edge)b.edge.material=s?edgeMats.s:edgeMats.n;
+    }
+  });
+
+  const showOr=$('cOr').checked&&!hideFr;
+  for(const o of orients)o.obj.visible=(o.mk?($('cMk').checked&&!hideFr):showOr)&&(mode==='project'||o.cab===activeCab);
+  document.querySelectorAll('#list button[data-i]').forEach(el=>{
+    const i=+el.dataset.i;
+    const b=boards[i];
+    el.classList.toggle('sel',selSet.has(i));
+    el.classList.toggle('hid',!!(b&&(b.hidden||(hideFr&&b.fr)||(hideWa&&b.wall))));
+  });
+
+  applyExplode();
+  updateInfo();
+  need();
+}
+
+function clearSel(){sel=-1;selSet=new Set()}
+function groupOf(i){
+  if(selLevel==='board')return [i];
+  const P=k=>boards[k].path||[0],cab=k=>boards[k].cab||0,c=cab(i),pid=P(i)[1],ids=boards.map((_,k)=>k);
+  if(selLevel==='cab'&&mode==='project')return ids.filter(k=>cab(k)===c);
+  return ids.filter(k=>cab(k)===c&&(pid===undefined?P(k).length<2:P(k)[1]===pid));
+}
+function select(i){
+  if(sel===i)clearSel();
+  else{sel=i;selSet=new Set(groupOf(i))}
+  refresh();
+}
+function pick(e){
+  const r=ren.domElement.getBoundingClientRect();
+  const ndc=new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);
+  const rc=new THREE.Raycaster();
+  rc.setFromCamera(ndc,cam);
+  const h=rc.intersectObjects(group.children.filter(o=>o.visible),false)[0];
+  if(h)select(h.object.userData.i);
+  else{clearSel();refresh()}
+}
+function isPart(b){
+  return b.part!==false&&!b.wall&&!(b.shape==='cyl'||/uchwyt|nozka|nóżk|stopk|axilo/i.test((b.parent||'')+' '+(b.name||'')));
+}
+function buildList(){
+  const l=$('list');
+  l.innerHTML='';
+  const c=currentCabIndex();
+  listCab=c;
+  if(c<0)return;
+  const idx=boards.map((_,i)=>i).filter(i=>(boards[i].cab||0)===c&&isPart(boards[i]));
+  const sample=boards.find(b=>(b.cab||0)===c);
+  const cabName=sample?sample.parent.split(' / ')[0]:('Szafka #'+(c+1));
+
+  const h=document.createElement('h4');
+  h.innerHTML='<span>'+esc(cabName)+' — formatek: '+idx.length+'</span><button id="lclosePanel" style="min-height:32px;padding:0 8px;font-size:13px">✕</button>';
+  l.appendChild(h);
+  $('lclosePanel').onclick=()=>l.classList.remove('open');
+
+  const groups={};
+  idx.forEach(i=>{
+    const g=boards[i].parent.split(' / ').slice(1).join(' / ')||'Korpus';
+    (groups[g]=groups[g]||[]).push(i);
+  });
+  const multi=Object.keys(groups).length>1;
+  Object.keys(groups).forEach(g=>{
+    if(multi){
+      const d=document.createElement('div');
+      d.className='sg';
+      d.textContent=g;
+      l.appendChild(d);
+    }
+    groups[g].forEach(i=>{
+      const b=boards[i],el=document.createElement('button');
+      el.className='item';
+      el.dataset.i=i;
+      const a=[...b.s].sort((x,y)=>y-x).map(v=>Math.round(v));
+      el.innerHTML='<span>'+esc(b.name)+'</span><span class="meta">'+a.join('×')+'</span>';
+      el.onclick=()=>{
+        sel=i;
+        selSet=new Set([i]);
+        refresh();
+        if(innerWidth<760)l.classList.remove('open');
+      };
+      l.appendChild(el);
+    });
+  });
+}
+
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+function decode(u){
+  try{return new TextDecoder('utf-8',{fatal:true}).decode(u)}
+  catch(_){return new TextDecoder('windows-1250').decode(u)}
+}
+async function unpack(u8){
+  let data=u8;
+  for(let n=0;n<5;n++){
+    if(data[0]===0x50&&data[1]===0x4B){
+      const z=await JSZip.loadAsync(data);
+      const names=Object.keys(z.files).filter(k=>!z.files[k].dir);
+      data=await z.files[names.find(k=>/\.(s3d|xml)$/i.test(k))||names[0]].async('uint8array');
+    }else if(data[0]===0x1f&&data[1]===0x8b){
+      data=pako.ungzip(data);
+    }else if(data[0]===0x78&&[1,0x5e,0x9c,0xda].includes(data[1])){
+      try{data=pako.inflate(data)}catch(_){break}
+    }else break;
+  }
+  return data;
+}
+function num(v,d=0){
+  if(v==null||v==='')return d;
+  const x=parseFloat(String(v).replace(',','.'));
+  return isNaN(x)?d:x;
+}
+const unent=v=>v.indexOf('&')<0?v:v
+  .replace(/&#x([0-9a-f]+);/gi,(_,h)=>String.fromCharCode(parseInt(h,16)))
+  .replace(/&#(\d+);/g,(_,d)=>String.fromCharCode(+d))
+  .replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&');
+function attrs(s){
+  const o={},re=/([A-Za-z0-9_]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+  let m;
+  while((m=re.exec(s))){
+    o[m[1]]=unent(m[2]!==undefined?m[2]:m[3]);
+  }
+  return o;
+}
+
+function isWallTag(a){
+  return a.ETIPE==='12';
+}
+
+function parseCorpus(text){
+  const out=[],stack=[];
+  out.cabs=[];
+  let fid=0, lastAd=null;
+  const vm=/<!--\s*Ver\s*=\s*(\d+)/i.exec(text.slice(0,400))||/<(?:PROJECTFILE|ELEMENTFILE)\b[^>]*\bVER\s*=\s*"(\d+)"/i.exec(text.slice(0,2000));
+  out.ver=vm?parseInt(vm[1],10):0;
+  const elmClose=/<\/ELM\s*>/.test(text);
+  const re=/<(\/?)(ELEMENT|ELM|AD|KRIVULJE|ELINKS|EFVK|SELBOX|POTROSNI|RUPE|DKOTE)(?=[\s\/>])((?:"[^"]*"|[^>"])*)>/g;
+  const rad=Math.PI/180;
+  let m;
+
+  while((m=re.exec(text))){
+    const close=m[1]==='/', tag=m[2], body=m[3], self=/\/\s*$/.test(body);
+
+    if(tag==='ELINKS'||tag==='EFVK'||tag==='SELBOX'||tag==='POTROSNI'||tag==='RUPE'||tag==='DKOTE'){
+      if(!close&&!self){
+        const endTag='</'+tag+'>';
+        const endIdx=text.indexOf(endTag,re.lastIndex);
+        if(tag==='POTROSNI'&&endIdx>0){
+          // Tip-on / Servo wstawione jako okucie (POTITEM) - pozycja w MODEL (hex): 3 liczby po "xyz"
+          const top=stack[stack.length-1];
+          if(top&&!top.skip){
+            const blk=text.slice(re.lastIndex,endIdx);
+            const pr=/<POTITEM\b[^>]*?\bNAZIV="(TIPON|SERVO)_OZNACZENIE"[^>]*?\bMODEL="([0-9A-Fa-f]+)"/g;
+            let q;
+            while((q=pr.exec(blk))){
+              const h=q[2];
+              let i=-1;
+              do{i=h.indexOf('0378797A',i+1)}while(i>=0&&i%2);
+              if(i<0||h.length<i+32)continue;
+              const dv=new DataView(new ArrayBuffer(12));
+              for(let k=0;k<12;k++)dv.setUint8(k,parseInt(h.substr(i+8+k*2,2),16));
+              const px=dv.getFloat32(0,true)*1000,py=dv.getFloat32(4,true)*1000,pz=dv.getFloat32(8,true)*1000;
+              const isT=q[1]==='TIPON';
+              out.push({marker:true,text:isT?'TIP-ON':'SERVO',cab:top.cab,M:top.M.toArray(),c:[px+130,py+(isT?50:39.5),pz+1.5]});
+            }
+          }
+        }
+        if(endIdx>=0)re.lastIndex=endIdx+endTag.length;
+      }
+      continue;
+    }
+
+    if(tag==='KRIVULJE'){
+      if(!close&&lastAd&&!lastAd.curveData){
+        const dm=body.match(/\bDATA\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
+        if(dm)lastAd.curveData=unent(dm[1]!==undefined?dm[1]:dm[2]);
+      }
+      continue;
+    }
+
+    if(tag==='ELEMENT'||tag==='ELM'){
+      lastAd=null;
+      if(tag==='ELM'&&!elmClose)continue;
+      if(close){stack.pop();continue}
+      const a=attrs(body), par=stack[stack.length-1];
+      if(a.EVISIBLE==='false'){
+        if(!self)stack.push({name:'',short:'',M:par?par.M.clone():new THREE.Matrix4(),path:par?par.path:[],cab:par?par.cab:0,fr:false,wall:false,tp:'',skip:true});
+        continue;
+      }
+      if(par&&par.skip){
+        if(!self)stack.push({name:'',short:'',M:par.M.clone(),path:par.path,cab:par.cab,fr:false,wall:false,tp:'',skip:true});
+        continue;
+      }
+      const pk=q=>{for(const k in a)if(q.test(k))return num(a[k]);return 0};
+      const T=new THREE.Matrix4().makeTranslation(pk(/^E?X(POS|POX)$/),pk(/^E?YPOS$/),pk(/^E?ZPOS$/));
+      const R=new THREE.Matrix4().makeRotationFromEuler(
+        new THREE.Euler(num(a.EXKUT)*rad,num(a.EKUT)*rad,num(a.EZKUT)*rad,'YXZ')
+      );
+      const M=(par?par.M.clone():new THREE.Matrix4()).multiply(T).multiply(R);
+      const nm=a.ENAME||a.NAME||a.ELNAME||(tag==='ELM'?'ELM':'Element');
+      const isWall=!!((par&&par.wall)||isWallTag(a));
+      if(!par)out.cabs.push({name:nm,w:a.ESIRINA,h:a.EVISINA,d:a.EDUBINA});
+      const f={
+        name:(par?par.name+' / ':'')+nm,
+        short:nm,
+        M,
+        path:[...(par?par.path:[]),++fid],
+        cab:par?par.cab:out.cabs.length-1,
+        fr:!!((par&&par.fr)||/fronta/i.test(a.ECLAS||'')||a.ETIPE==='7'),
+        wall:isWall,
+        tp:a.ETIPE||'',
+        sir:num(a.ESIRINA),
+        skip:false,
+        // nie-formatki wg VORANI_Album (dziedziczone w dół drzewa): AGD (ETIPE 13) i zlewy (17),
+        // Dekoracja (24), model / uchwyt (16, TRuckicaElement), elementy oznaczeń (TIPON_/SERVO_OZNACZENIE)
+        agd:!!((par&&par.agd)||a.ETIPE==='13'||a.ETIPE==='17'),
+        dek:!!((par&&par.dek)||a.ETIPE==='24'),
+        mdl:!!((par&&par.mdl)||a.ETIPE==='16'||a.ECLAS==='TRuckicaElement'),
+        ozn:!!((par&&par.ozn)||/OZNACZENIE/i.test(nm))
+      };
+      const mkm=/^(TIPON|SERVO)_OZNACZENIE/i.exec(nm);
+      if(mkm&&!self){
+        out.push({marker:true,text:/^TIPON/i.test(mkm[1])?'TIP-ON':'SERVO',cab:f.cab,M:M.toArray(),
+          c:[num(a.ESIRINA)/2,num(a.EVISINA)/2,0]});
+      }
+      if(tag==='ELM'&&(a.ETIPE==='16'||/nozka|nóżk/i.test(nm))){
+        const r=25,h=num(a.EVISINA,100);
+        out.push({
+          name:nm,parent:par?par.name:'',mat:'Nóżka',shape:'cyl',wall:isWall,
+          path:f.path,cab:f.cab,m:[-r,0,-r],s:[2*r,h,2*r],M:M.toArray()
+        });
+      }
+      if(!self)stack.push(f);
+    }else if(tag==='AD'){
+      if(close){lastAd=null;continue}
+      const a=attrs(body);
+      if(a.VISIBLE==='false'){lastAd=null;continue}
+      const f=stack[stack.length-1]||{name:'(bez elementu)',short:'',M:new THREE.Matrix4(),cab:0,fr:false,wall:false,tp:'',skip:false};
+      if(f.skip){lastAd=null;continue}
+      if(f.tp==='16'||/^makro/i.test(a.DNAME||'')){lastAd=null;continue}
+      const T=num(a.DEBLJINA),H=num(a.VISINA),D=num(a.DUBINA),sm=Math.round(num(a.SMJER));
+      let s,zFrontDepth=true;
+      if(sm===1){s=[D,H,T];zFrontDepth=false}
+      else if(sm===2){s=[H,T,D]}
+      else s=[T,H,D];
+      const x=num(a.DXPOS),y=num(a.DYPOS),z=num(a.DZPOS);
+      const zmin=zFrontDepth?z-s[2]:z;
+      if(Math.round(num(a.TIPDASKE))===14&&T<0.5&&sm===1&&H>1&&D>1){
+        const o={orient:true,name:(a.DNAME||'')+' (otwieranie)',parent:f.name,cab:f.cab,path:f.path,fr:true,
+          m:[x,y,z],s:[D,H,0],M:f.M.toArray(),curveData:''};
+        out.push(o);
+        lastAd=self?null:o;
+        continue;
+      }
+      if(Math.min(...s)<0.5){lastAd=null;continue}
+      const item={
+        name:(stack.length>1?f.short+': ':'')+(a.DNAME||'Formatka'),
+        parent:f.name,
+        mat:a.MATNAME||'',
+        cab:f.cab,
+        path:f.path,
+        fr:!!(!f.wall&&(f.fr||(a.TIPFRONTE&&a.TIPFRONTE!=='0')||/^front$/i.test(a.DNAME||''))),
+        wall:!!f.wall,
+        m:[x,y,zmin],
+        s,
+        sm,
+        tip:Math.round(num(a.TIPDASKE)),
+        // formatka jak PARTS w Corpusie / wykaz VORANI: bez AGD, zlewów, dekoracji, modeli, oznaczeń, płyt typu 14 i materiału „_0”
+        part:!(f.wall||f.agd||f.dek||f.mdl||f.ozn||Math.round(num(a.TIPDASKE))===14||(a.MATUID||a.MATNAME||'')==='_0'),
+        esir:f.sir||0,
+        ad:{x,y,z,sm,xkut:num(a.XKUT),zkut:num(a.ZKUT),dkut:num(a.DKUT)},
+        curveData:'',
+        M:f.M.toArray()
+      };
+      out.push(item);
+      lastAd=self?null:item;
+    }
+  }
+  return out;
+}
+
+const paint=()=>new Promise(r=>setTimeout(r,20));
+function showLoader(txt,sub){
+  const l=$('loader');
+  l.classList.remove('err');
+  l.classList.add('show');
+  $('ltxt').textContent=txt;
+  $('lsub').textContent=sub||'';
+  $('lbtn').hidden=true;
+}
+function hideLoader(){
+  $('loader').classList.remove('show');
+}
+function showErr(msg,sub,retry){
+  const l=$('loader');
+  l.classList.add('err','show');
+  $('ltxt').textContent=msg;
+  $('lsub').textContent=sub||'';
+  $('lbtn').hidden=false;
+  $('lretry').hidden=!retry;
+  lastTry=retry||null;
+}
+
+let procMs=0;
+async function loadBytes(u8,name){
+  showLoader('Przetwarzanie projektu…',name);
+  await paint();
+  const tp=performance.now();
+  try{
+    const list=parseCorpus(decode(await unpack(u8)));
+    if(!list.length){
+      showErr('Nie znaleziono żadnych formatek w tym pliku.','Sprawdź zawartość pliku z programu Corpus.',null);
+      return;
+    }
+    build(list,name);
+    procMs=performance.now()-tp;
+    hideLoader();
+  }catch(err){
+    showErr('Nie udało się odczytać pliku projektu',err.message||String(err),null);
+  }
+}
+
+function b64ToU8(b64){
+  const bin=atob(b64);
+  const u8=new Uint8Array(bin.length);
+  for(let k=0;k<bin.length;k++)u8[k]=bin.charCodeAt(k);
+  return u8;
+}
+async function fetchDirect(id,signal){
+  const base='https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(id);
+  const q='supportsAllDrives=true&key='+encodeURIComponent(DRIVE_KEY);
+  const nameP=fetch(base+'?fields=name&'+q,{signal}).then(r=>r.ok?r.json():null).then(j=>j&&j.name).catch(()=>null);
+  const r=await fetch(base+'?alt=media&'+q,{signal});
+  if(!r.ok){
+    let d='';
+    try{const j=await r.json();d=(j.error&&(j.error.message||j.error.status))||''}catch(_){}
+    throw new Error('status '+r.status+(d?' – '+d:''));
+  }
+  const u8=new Uint8Array(await r.arrayBuffer());
+  return {u8,name:(await nameP)||'projekt.s3d'};
+}
+async function fetchViaScript(id,signal){
+  const sep=SCRIPT_URL.includes('?')?'&':'?';
+  const r=await fetch(SCRIPT_URL+sep+'id='+encodeURIComponent(id),{signal});
+  if(!r.ok)throw new Error('serwer zwrócił status '+r.status);
+  const j=await r.json();
+  if(j.error)throw new Error(j.error);
+  if(!j.base64)throw new Error('odpowiedź skryptu nie zawiera danych base64');
+  return {u8:b64ToU8(j.base64),name:j.name||'projekt.s3d',info:j.src?(j.src+' '+j.ms+' ms'+(j.detail?' ('+j.detail+')':'')):''};
+}
+async function loadById(id){
+  showLoader('Ładowanie projektu z Dysku Google…','Identyfikator pliku: '+id);
+  const ac=new AbortController();
+  const to=setTimeout(()=>ac.abort(),90000);
+  const t0=performance.now();
+  try{
+    let res=null,how='',why='';
+    if(DRIVE_KEY){
+      try{res=await fetchDirect(id,ac.signal);how='Dysk'}
+      catch(e){
+        if(e.name==='AbortError')throw e;
+        console.warn('Pobieranie bezpośrednie nieudane, próbuję przez skrypt:',e.message);
+        why=e.message||String(e);
+      }
+    }
+    if(!res){
+      if(!SCRIPT_URL||!SCRIPT_URL.trim())throw new Error('brak klucza Dysku i adresu skryptu');
+      res=await fetchViaScript(id,ac.signal);how='skrypt';
+    }
+    clearTimeout(to);
+    console.log('Pobieranie ('+how+'): '+((performance.now()-t0)/1000).toFixed(1)+' s, '+Math.round(res.u8.length/1024)+' KB');
+    const secs=((performance.now()-t0)/1000).toFixed(1);
+    await loadBytes(res.u8,res.name);
+    if(boards.length){docName+=' ['+BUILD+']';syncModeUI()}
+  }catch(err){
+    clearTimeout(to);
+    const reason=err.name==='AbortError'?'przekroczono czas oczekiwania':(err.message||String(err));
+    showErr('Nie udało się pobrać pliku',reason,()=>loadById(id));
+  }
+}
+
+$('lretry').onclick=()=>lastTry&&lastTry();
+$('lclose').onclick=hideLoader;
+
+const libsOk=typeof THREE!=='undefined'&&typeof THREE.OrbitControls!=='undefined'
+  &&typeof JSZip!=='undefined'&&typeof pako!=='undefined';
+
+if(!libsOk){
+  showErr('Nie udało się załadować bibliotek podglądu','Sprawdź połączenie z internetem i odśwież stronę.',null);
+}else{
+  let ok=true;
+  try{init()}catch(err){
+    ok=false;
+    showErr('Nie udało się uruchomić podglądu 3D',(err&&err.message)||String(err),null);
+  }
+  if(ok){
+    $('bList').onclick=()=>$('list').classList.toggle('open');
+    $('bEditCab').onclick=()=>enterCabinetEditor(currentCabIndex());
+    $('bBackProj').onclick=()=>exitCabinetEditor();
+    $('home').onclick=()=>boards.length&&recalcBoundsAndCamera('iso',false);
+
+    document.querySelectorAll('[data-lv]').forEach(b=>{
+      b.onclick=()=>{
+        if(b.disabled)return;
+        selLevel=b.dataset.lv;
+        document.querySelectorAll('[data-lv]').forEach(x=>x.classList.toggle('on',x===b));
+        clearSel();
+        refresh();
+      };
+    });
+
+    $('bHide').onclick=()=>{
+      if(sel>=0&&selSet.size){
+        selSet.forEach(i=>{boards[i].hidden=true});
+        clearSel();
+        refresh();
+      }
+    };
+    $('bX').onclick=()=>{
+      xray=!xray;
+      $('bX').classList.toggle('on',xray);
+      refresh();
+    };
+    $('bAll').onclick=()=>{
+      boards.forEach(b=>{
+        if(mode==='project'||(b.cab||0)===activeCab)b.hidden=false;
+      });
+      xray=false;
+      $('cFr').checked=false;
+      $('cWa').checked=false;
+      $('bX').classList.remove('on');
+      refresh();
+      recalcBoundsAndCamera('iso',false);
+    };
+    $('ex').oninput=applyExplode;
+    $('cFr').onchange=()=>{
+      if($('cFr').checked&&sel>=0&&boards[sel].fr)clearSel();
+      refresh();
+    };
+    $('cOr').onchange=refresh;
+    $('cMk').onchange=refresh;
+    $('cWa').onchange=()=>{
+      if($('cWa').checked&&sel>=0&&boards[sel].wall)clearSel();
+      refresh();
+    };
+
+    const qid=new URLSearchParams(location.search).get('id');
+    if(qid){
+      loadById(qid);
+    }else{
+      showErr(
+        'Brak parametru w adresie strony',
+        'Otwórz podgląd z identyfikatorem pliku z Dysku Google.',
+        null
+      );
+    }
+  }
+}
+</script>
+</body>
+</html>
