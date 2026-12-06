@@ -129,7 +129,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
 <script>
 const SCRIPT_URL='https://script.google.com/macros/s/AKfycbxfwO6WkN0uYA4rCjrXaPvDlx7tIaPl_xMng4cmYzdXCcgYWpi8X5smLAB3ES8wLYyPFQ/exec';
-const BUILD='v12.3';
+const BUILD='v12.5';
 const DRIVE_KEY=''; // <- wklej tu klucz API Google (Drive API). Puste = zawsze przez skrypt
 const S=0.001, $=id=>document.getElementById(id);
 
@@ -456,7 +456,12 @@ function makeCutoutGeometry(d){
   // zwykły prostokąt (pole = pole obrysu, bez otworów i drugiej powierzchni) -> wspólne pudełko zamiast osobnej bryły
   if(!cs.holes.length&&!cs.back&&oArea>=0.999*bbArea)return null;
 
-  const b=bboxOf(cs.outer);
+  // ucios (ścięta krawędź): gdy obie powierzchnie razem dają wymiar płyty - obrys z obu (inaczej druga wystaje poza płytę)
+  let b=bboxOf(cs.outer);
+  if(cs.back){
+    const bu=bboxOf(cs.outer.concat(cs.back.pts)),dX=d.sm===2?d.s[0]:d.s[1],dZ=d.sm===1?d.s[0]:d.s[2];
+    if(Math.abs((bu.maxX-bu.minX)-dX)<1&&Math.abs((bu.maxZ-bu.minZ)-dZ)<1)b=bu;
+  }
   const spanX=Math.max(b.maxX-b.minX,1),spanZ=Math.max(b.maxZ-b.minZ,1);
   let toUV,T,post;
   if(d.sm===2){
@@ -791,7 +796,7 @@ function build(list,label){
       return;
     }
     const lo=makeLoft(d);
-    if(lo){d.m=lo.m;d.s=lo.s;d.loftGeo=lo.geo}
+    if(lo){d.m=lo.m;d.s=lo.s;d.loftGeo=lo.geo}else if(d.Mr)d.M=d.Mr;   // płyta obrócona ZKUT
     const M=new THREE.Matrix4();
     if(d.M)M.fromArray(d.M);
 
@@ -1547,6 +1552,12 @@ function parseCorpus(text){
         curveData:'',
         M:f.M.toArray()
       };
+      // sam ZKUT (skośny wieniec): obrót wokół narożnika DXPOS/DYPOS jak w Corpusie (elementy wyciągane liczy makeLoft)
+      const zk=num(a.ZKUT);
+      if(zk&&!num(a.DKUT)&&!num(a.XKUT)){
+        const R=new THREE.Matrix4().makeTranslation(x,y,0).multiply(new THREE.Matrix4().makeRotationZ(zk*Math.PI/180)).multiply(new THREE.Matrix4().makeTranslation(-x,-y,0));
+        item.Mr=f.M.clone().multiply(R).toArray();
+      }
       out.push(item);
       lastAd=self?null:item;
     }
