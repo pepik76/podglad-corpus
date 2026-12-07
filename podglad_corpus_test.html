@@ -129,7 +129,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
 <script>
 const SCRIPT_URL='https://script.google.com/macros/s/AKfycbxfwO6WkN0uYA4rCjrXaPvDlx7tIaPl_xMng4cmYzdXCcgYWpi8X5smLAB3ES8wLYyPFQ/exec';
-const BUILD='v12.5-test';
+const BUILD='v12.6-test';
 const DRIVE_KEY=''; // <- wklej tu klucz API Google (Drive API). Puste = zawsze przez skrypt
 const S=0.001, $=id=>document.getElementById(id);
 
@@ -412,12 +412,18 @@ function makeProfileGeometry(d,curves){
   const oc=curves.find(c=>c.id===-1&&c.ptsD&&c.ptsD.length>=3);
   if(!oc)return null;
   const rng=a=>Math.max(...a)-Math.min(...a);
-  const wz=rng(oc.ptsD.map(q=>q.x))<0.5,wx=rng(oc.ptsD.map(q=>q.z))<0.5;
+  // v12.6: dopuszczalne małe przesunięcie w drugiej osi (Duda, „Bok ozdobny”: cokół z PTZ = -20) - tylko przy płaskim obrysie XZ
+  // (pole ~0; taka płyta i tak nie miała kształtu - rysowana jako prostopadłościan); przesunięcie pomijane
+  const xs=oc.ptsD.map(q=>q.x),zs=oc.ptsD.map(q=>q.z);
+  const plaski=areaOf(oc.ptsD.map(q=>({x:q.x,z:q.z})))<0.01*Math.max(rng(xs),1)*Math.max(rng(zs),1)+1;
+  const mala=(a,b)=>plaski&&rng(a)<=Math.min(30,0.1*rng(b));
+  const wz0=rng(xs)<0.5,wx0=rng(zs)<0.5,wz=wz0||mala(xs,zs),wx=wx0||mala(zs,xs),przes=wz!==wz0||wx!==wx0;
   const deps=oc.ptsD.map(q=>q.dep);
   if(!(rng(deps)>0.5&&wz!==wx))return null;
   // przekrój musi mieścić się w grubości płyty (inaczej to dekoracja / profil z umowną grubością - zostaje dotychczasowa bryła)
   const T0=d.sm===2?d.s[1]:d.sm===0?d.s[0]:d.s[2];
-  if(Math.min(...deps)<-0.5||Math.max(...deps)>T0+0.5)return null;
+  // wyjątek: przekrój z przesunięciem (bok ozdobny z cokołem 80 mm przy grubości 38) - kształt rzeczywisty, nie dekoracja
+  if(Math.min(...deps)<-0.5||(!przes&&Math.max(...deps)>T0+0.5))return null;
   const prof=[];
   for(const q of oc.ptsD){
     const a=[wz?q.z:q.x,q.dep],l=prof[prof.length-1];
