@@ -446,7 +446,17 @@ function makeProfileGeometry(d,curves){
   const kl=[];for(let i=0;i<n&&s0<n&&wy(s0+i);i++)kl.push(prof[(s0+i)%n]);
   const e=s0<n?Math.max(...przS.map(v=>-v))/(wz?V:D):0;
   const czesci=[{loops:[prof],F,kA:0,kB:1}];
-  if(kl.length>=3&&areaOf(kl.map(a=>({x:a[0],z:a[1]})))>=1&&e>0)czesci.push({loops:[kl],F,kA:-e,kB:0},{loops:[kl],F,kA:1,kB:1+e});
+  if(kl.length>=3&&areaOf(kl.map(a=>({x:a[0],z:a[1]})))>=1&&e>0){
+    czesci.push({loops:[kl],F,kA:-e,kB:0},{loops:[kl],F,kA:1,kB:1+e});
+    // skos między częścią wystającą a resztą obchodzi czoło na ukos: klin z punktów sąsiednich, każdy wysunięty o własne przesunięcie
+    const sp=(s0-1+n)%n,sn=(s0+kl.length)%n,kl2=[prof[sp],kl[0],kl[kl.length-1],prof[sn]];
+    if(!wy(sp)&&!wy(sn)&&areaOf(kl2.map(a=>({x:a[0],z:a[1]})))>=1){
+      const wys=new Map([sp,s0,(s0+kl.length-1)%n,sn].map(i=>[prof[i][0]+'|'+prof[i][1],-przS[i]/(wz?V:D)]));
+      const sh=(a,dep)=>{const v=wys.get(a+'|'+dep);return v===undefined?e:v};
+      czesci.push({loops:[kl2],F:(a,dep,k)=>F(a,dep,-k*sh(a,dep)),kA:0,kB:1,noCapA:true},
+                  {loops:[kl2],F:(a,dep,k)=>F(a,dep,1+k*sh(a,dep)),kA:0,kB:1,noCapA:true});
+    }
+  }
   const g=solidOf(czesci);
   if(!g)return null;
   if(post)xformGeo(g,post);
