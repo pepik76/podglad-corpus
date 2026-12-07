@@ -129,7 +129,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
 <script>
 const SCRIPT_URL='https://script.google.com/macros/s/AKfycbxfwO6WkN0uYA4rCjrXaPvDlx7tIaPl_xMng4cmYzdXCcgYWpi8X5smLAB3ES8wLYyPFQ/exec';
-const BUILD='v12.5';
+const BUILD='v12.6';
 const DRIVE_KEY=''; // <- wklej tu klucz API Google (Drive API). Puste = zawsze przez skrypt
 const S=0.001, $=id=>document.getElementById(id);
 
@@ -412,18 +412,26 @@ function makeProfileGeometry(d,curves){
   const oc=curves.find(c=>c.id===-1&&c.ptsD&&c.ptsD.length>=3);
   if(!oc)return null;
   const rng=a=>Math.max(...a)-Math.min(...a);
-  const wz=rng(oc.ptsD.map(q=>q.x))<0.5,wx=rng(oc.ptsD.map(q=>q.z))<0.5;
+  // v12.6: dopuszczalne małe przesunięcie w drugiej osi (Duda, „Bok ozdobny”: cokół z PTZ = -20) - tylko przy płaskim obrysie XZ
+  // (pole ~0; taka płyta i tak nie miała kształtu - rysowana jako prostopadłościan); przesunięcie pomijane
+  const xs=oc.ptsD.map(q=>q.x),zs=oc.ptsD.map(q=>q.z);
+  const plaski=areaOf(oc.ptsD.map(q=>({x:q.x,z:q.z})))<0.01*Math.max(rng(xs),1)*Math.max(rng(zs),1)+1;
+  const mala=(a,b)=>plaski&&rng(a)<=Math.min(30,0.1*rng(b));
+  const wz0=rng(xs)<0.5,wx0=rng(zs)<0.5,wz=wz0||mala(xs,zs),wx=wx0||mala(zs,xs),przes=wz!==wz0||wx!==wx0;
   const deps=oc.ptsD.map(q=>q.dep);
   if(!(rng(deps)>0.5&&wz!==wx))return null;
   // przekrój musi mieścić się w grubości płyty (inaczej to dekoracja / profil z umowną grubością - zostaje dotychczasowa bryła)
   const T0=d.sm===2?d.s[1]:d.sm===0?d.s[0]:d.s[2];
-  if(Math.min(...deps)<-0.5||Math.max(...deps)>T0+0.5)return null;
-  const prof=[];
+  // wyjątek: przekrój z przesunięciem (bok ozdobny z cokołem 80 mm przy grubości 38) - kształt rzeczywisty, nie dekoracja
+  if(Math.min(...deps)<-0.5||(!przes&&Math.max(...deps)>T0+0.5))return null;
+  // przesunięcie punktu w osi wyciągnięcia (s<0: ta część przekroju wystaje o |s| z obu końców - cokół boku ozdobnego; v12.6)
+  const os=wz?xs:zs,cz={};os.forEach(v=>{const r=Math.round(v);cz[r]=(cz[r]||0)+1});
+  const baza=+Object.keys(cz).sort((a,b)=>cz[b]-cz[a])[0],prof=[],przS=[];
   for(const q of oc.ptsD){
     const a=[wz?q.z:q.x,q.dep],l=prof[prof.length-1];
-    if(!l||Math.hypot(a[0]-l[0],a[1]-l[1])>1e-3)prof.push(a);
+    if(!l||Math.hypot(a[0]-l[0],a[1]-l[1])>1e-3){prof.push(a);przS.push((wz?q.x:q.z)-baza)}
   }
-  if(prof.length>1&&Math.hypot(prof[0][0]-prof[prof.length-1][0],prof[0][1]-prof[prof.length-1][1])<1e-3)prof.pop();
+  if(prof.length>1&&Math.hypot(prof[0][0]-prof[prof.length-1][0],prof[0][1]-prof[prof.length-1][1])<1e-3){prof.pop();przS.pop()}
   if(prof.length<3||areaOf(prof.map(a=>({x:a[0],z:a[1]})))<1)return null;
   // układ lokalny jak w makeCutoutGeometry: fx - ułamek VISINA (PTX), fz - ułamek DUBINA (PTZ), t - grubość od środka
   let V,D,T,L,post;
@@ -433,7 +441,23 @@ function makeProfileGeometry(d,curves){
   V=V||1;D=D||1;T=T||1;
   const tz=dep=>d.sm===0?T/2-dep:dep-T/2;
   const F=wz?(a,dep,k)=>L(k,a/D,tz(dep)):(a,dep,k)=>L(a/V,k,tz(dep));
-  const g=solidOf([{loops:[prof],F,kA:0,kB:1}]);
+  // część wystająca: ciągły odcinek punktów z s<0 -> klocki na obu końcach, długość |s|
+  const n=prof.length,wy=i=>przS[(i+n)%n]<-0.5;let s0=0;while(s0<n&&!(wy(s0)&&!wy(s0-1)))s0++;
+  const kl=[];for(let i=0;i<n&&s0<n&&wy(s0+i);i++)kl.push(prof[(s0+i)%n]);
+  const e=s0<n?Math.max(...przS.map(v=>-v))/(wz?V:D):0;
+  const czesci=[{loops:[prof],F,kA:0,kB:1}];
+  if(kl.length>=3&&areaOf(kl.map(a=>({x:a[0],z:a[1]})))>=1&&e>0){
+    czesci.push({loops:[kl],F,kA:-e,kB:0},{loops:[kl],F,kA:1,kB:1+e});
+    // skos między częścią wystającą a resztą obchodzi czoło na ukos: klin z punktów sąsiednich, każdy wysunięty o własne przesunięcie
+    const sp=(s0-1+n)%n,sn=(s0+kl.length)%n,kl2=[prof[sp],kl[0],kl[kl.length-1],prof[sn]];
+    if(!wy(sp)&&!wy(sn)&&areaOf(kl2.map(a=>({x:a[0],z:a[1]})))>=1){
+      const wys=new Map([sp,s0,(s0+kl.length-1)%n,sn].map(i=>[prof[i][0]+'|'+prof[i][1],-przS[i]/(wz?V:D)]));
+      const sh=(a,dep)=>{const v=wys.get(a+'|'+dep);return v===undefined?e:v};
+      czesci.push({loops:[kl2],F:(a,dep,k)=>F(a,dep,-k*sh(a,dep)),kA:0,kB:1,noCapA:true},
+                  {loops:[kl2],F:(a,dep,k)=>F(a,dep,1+k*sh(a,dep)),kA:0,kB:1,noCapA:true});
+    }
+  }
+  const g=solidOf(czesci);
   if(!g)return null;
   if(post)xformGeo(g,post);
   g.computeBoundingBox();
