@@ -424,12 +424,14 @@ function makeProfileGeometry(d,curves){
   const T0=d.sm===2?d.s[1]:d.sm===0?d.s[0]:d.s[2];
   // wyjątek: przekrój z przesunięciem (bok ozdobny z cokołem 80 mm przy grubości 38) - kształt rzeczywisty, nie dekoracja
   if(Math.min(...deps)<-0.5||(!przes&&Math.max(...deps)>T0+0.5))return null;
-  const prof=[];
+  // przesunięcie punktu w osi wyciągnięcia (s<0: ta część przekroju wystaje o |s| z obu końców - cokół boku ozdobnego; v12.6)
+  const os=wz?xs:zs,cz={};os.forEach(v=>{const r=Math.round(v);cz[r]=(cz[r]||0)+1});
+  const baza=+Object.keys(cz).sort((a,b)=>cz[b]-cz[a])[0],prof=[],przS=[];
   for(const q of oc.ptsD){
     const a=[wz?q.z:q.x,q.dep],l=prof[prof.length-1];
-    if(!l||Math.hypot(a[0]-l[0],a[1]-l[1])>1e-3)prof.push(a);
+    if(!l||Math.hypot(a[0]-l[0],a[1]-l[1])>1e-3){prof.push(a);przS.push((wz?q.x:q.z)-baza)}
   }
-  if(prof.length>1&&Math.hypot(prof[0][0]-prof[prof.length-1][0],prof[0][1]-prof[prof.length-1][1])<1e-3)prof.pop();
+  if(prof.length>1&&Math.hypot(prof[0][0]-prof[prof.length-1][0],prof[0][1]-prof[prof.length-1][1])<1e-3){prof.pop();przS.pop()}
   if(prof.length<3||areaOf(prof.map(a=>({x:a[0],z:a[1]})))<1)return null;
   // układ lokalny jak w makeCutoutGeometry: fx - ułamek VISINA (PTX), fz - ułamek DUBINA (PTZ), t - grubość od środka
   let V,D,T,L,post;
@@ -439,7 +441,13 @@ function makeProfileGeometry(d,curves){
   V=V||1;D=D||1;T=T||1;
   const tz=dep=>d.sm===0?T/2-dep:dep-T/2;
   const F=wz?(a,dep,k)=>L(k,a/D,tz(dep)):(a,dep,k)=>L(a/V,k,tz(dep));
-  const g=solidOf([{loops:[prof],F,kA:0,kB:1}]);
+  // część wystająca: ciągły odcinek punktów z s<0 -> klocki na obu końcach, długość |s|
+  const n=prof.length,wy=i=>przS[(i+n)%n]<-0.5;let s0=0;while(s0<n&&!(wy(s0)&&!wy(s0-1)))s0++;
+  const kl=[];for(let i=0;i<n&&s0<n&&wy(s0+i);i++)kl.push(prof[(s0+i)%n]);
+  const e=s0<n?Math.max(...przS.map(v=>-v))/(wz?V:D):0;
+  const czesci=[{loops:[prof],F,kA:0,kB:1}];
+  if(kl.length>=3&&areaOf(kl.map(a=>({x:a[0],z:a[1]})))>=1&&e>0)czesci.push({loops:[kl],F,kA:-e,kB:0},{loops:[kl],F,kA:1,kB:1+e});
+  const g=solidOf(czesci);
   if(!g)return null;
   if(post)xformGeo(g,post);
   g.computeBoundingBox();
