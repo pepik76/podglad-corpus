@@ -129,7 +129,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
 <script>
 const SCRIPT_URL='https://script.google.com/macros/s/AKfycbxfwO6WkN0uYA4rCjrXaPvDlx7tIaPl_xMng4cmYzdXCcgYWpi8X5smLAB3ES8wLYyPFQ/exec';
-const BUILD='v12.6';
+const BUILD='v12.7';
 const DRIVE_KEY=''; // <- wklej tu klucz API Google (Drive API). Puste = zawsze przez skrypt
 const S=0.001, $=id=>document.getElementById(id);
 
@@ -426,13 +426,16 @@ function makeProfileGeometry(d,curves){
   if(Math.min(...deps)<-0.5||(!przes&&Math.max(...deps)>T0+0.5))return null;
   // przesunięcie punktu w osi wyciągnięcia (s<0: ta część przekroju wystaje o |s| z obu końców - cokół boku ozdobnego; v12.6)
   const os=wz?xs:zs,cz={};os.forEach(v=>{const r=Math.round(v);cz[r]=(cz[r]||0)+1});
-  const baza=+Object.keys(cz).sort((a,b)=>cz[b]-cz[a])[0],prof=[],przS=[];
+  // v12.7: odniesienie = linia najbliżej krawędzi (0), nie najczęstsza wartość (Duda 2026-12-09: 4 pkt na 0 i 4 na +20 - remis)
+  const baza=+Object.keys(cz).sort((a,b)=>Math.abs(a)-Math.abs(b)||cz[b]-cz[a])[0],prof=[],przS=[];
   for(const q of oc.ptsD){
     const a=[wz?q.z:q.x,q.dep],l=prof[prof.length-1];
     if(!l||Math.hypot(a[0]-l[0],a[1]-l[1])>1e-3){prof.push(a);przS.push((wz?q.x:q.z)-baza)}
   }
   if(prof.length>1&&Math.hypot(prof[0][0]-prof[prof.length-1][0],prof[0][1]-prof[prof.length-1][1])<1e-3){prof.pop();przS.pop()}
   if(prof.length<3||areaOf(prof.map(a=>({x:a[0],z:a[1]})))<1)return null;
+  // v12.7: część cofnięta (s>0, np. górna część boku +20 przy cokole na 0) - główna bryła od największego cofnięcia (k0), reszta wystaje względem niej
+  const sMx=Math.max(0,...przS);for(let i=0;i<przS.length;i++)przS[i]-=sMx;
   // układ lokalny jak w makeCutoutGeometry: fx - ułamek VISINA (PTX), fz - ułamek DUBINA (PTZ), t - grubość od środka
   let V,D,T,L,post;
   if(d.sm===2){V=d.s[0];T=d.s[1];D=d.s[2];L=(fx,fz,t)=>[fx*V-V/2,fz*D-D/2,t];post=g=>g.rotateX(-Math.PI/2)}
@@ -444,17 +447,17 @@ function makeProfileGeometry(d,curves){
   // część wystająca: ciągły odcinek punktów z s<0 -> klocki na obu końcach, długość |s|
   const n=prof.length,wy=i=>przS[(i+n)%n]<-0.5;let s0=0;while(s0<n&&!(wy(s0)&&!wy(s0-1)))s0++;
   const kl=[];for(let i=0;i<n&&s0<n&&wy(s0+i);i++)kl.push(prof[(s0+i)%n]);
-  const e=s0<n?Math.max(...przS.map(v=>-v))/(wz?V:D):0;
-  const czesci=[{loops:[prof],F,kA:0,kB:1}];
+  const e=s0<n?Math.max(...przS.map(v=>-v))/(wz?V:D):0,k0=sMx/(wz?V:D);
+  const czesci=[{loops:[prof],F,kA:k0,kB:1-k0}];
   if(kl.length>=3&&areaOf(kl.map(a=>({x:a[0],z:a[1]})))>=1&&e>0){
-    czesci.push({loops:[kl],F,kA:-e,kB:0},{loops:[kl],F,kA:1,kB:1+e});
+    czesci.push({loops:[kl],F,kA:k0-e,kB:k0},{loops:[kl],F,kA:1-k0,kB:1-k0+e});
     // skos między częścią wystającą a resztą obchodzi czoło na ukos: klin z punktów sąsiednich, każdy wysunięty o własne przesunięcie
     const sp=(s0-1+n)%n,sn=(s0+kl.length)%n,kl2=[prof[sp],kl[0],kl[kl.length-1],prof[sn]];
     if(!wy(sp)&&!wy(sn)&&areaOf(kl2.map(a=>({x:a[0],z:a[1]})))>=1){
       const wys=new Map([sp,s0,(s0+kl.length-1)%n,sn].map(i=>[prof[i][0]+'|'+prof[i][1],-przS[i]/(wz?V:D)]));
       const sh=(a,dep)=>{const v=wys.get(a+'|'+dep);return v===undefined?e:v};
-      czesci.push({loops:[kl2],F:(a,dep,k)=>F(a,dep,-k*sh(a,dep)),kA:0,kB:1,noCapA:true},
-                  {loops:[kl2],F:(a,dep,k)=>F(a,dep,1+k*sh(a,dep)),kA:0,kB:1,noCapA:true});
+      czesci.push({loops:[kl2],F:(a,dep,k)=>F(a,dep,k0-k*sh(a,dep)),kA:0,kB:1,noCapA:true},
+                  {loops:[kl2],F:(a,dep,k)=>F(a,dep,1-k0+k*sh(a,dep)),kA:0,kB:1,noCapA:true});
     }
   }
   const g=solidOf(czesci);
