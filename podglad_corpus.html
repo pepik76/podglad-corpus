@@ -129,7 +129,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
 <script>
 const SCRIPT_URL='https://script.google.com/macros/s/AKfycbxfwO6WkN0uYA4rCjrXaPvDlx7tIaPl_xMng4cmYzdXCcgYWpi8X5smLAB3ES8wLYyPFQ/exec';
-const BUILD='v12.8';
+const BUILD='v12.9';
 const DRIVE_KEY=''; // <- wklej tu klucz API Google (Drive API). Puste = zawsze przez skrypt
 const S=0.001, $=id=>document.getElementById(id);
 
@@ -1116,7 +1116,7 @@ function makeAnnotations(cl){
     const off=Math.max(A.getSize(new THREE.Vector3()).length()*0.07,0.05),tk=off*0.18;
     const x0=B.min.x,x1=B.max.x,z0=B.min.z,z1=B.max.z,y0=A.min.y,y1=A.max.y;
     const nm=names[c.name]>1?c.name+' #'+(seen[c.name]=(seen[c.name]||0)+1):c.name;
-    const nom=c.w&&c.h&&c.d?'\n'+Math.round(num(c.w))+' × '+Math.round(num(c.h))+' × '+Math.round(num(c.d))+' mm':'';
+    const nom=c.w&&c.h&&c.d?'\n'+Math.round(num(c.h))+' × '+Math.round(num(c.w))+' × '+Math.round(num(c.d))+' mm':'';
     addLab(nm+nom,v3((x0+x1)/2,y1+off*2.4,(z0+z1)/2),'cab',ci);
     dimLine(v3(x0,y1,z1),v3(x1,y1,z1),v3(x0,y1+off,z1),v3(x1,y1+off,z1),v3(0,1,0),tk,ci);
     dimLine(v3(x0,y0,z1),v3(x0,y1,z1),v3(x0-off,y0,z1),v3(x0-off,y1,z1),v3(1,0,0),tk,ci);
@@ -1269,7 +1269,7 @@ function updateInfo(){
     selSet.forEach(i=>{const x=boards[i];if(x.mesh.visible){bx.union(boxOfBoard(x,false));n++}});
     const z=bx.isEmpty()?new THREE.Vector3():bx.getSize(new THREE.Vector3()).multiplyScalar(1/S);
     info.style.display='block';
-    info.innerHTML='<b></b><br>Zaznaczono formatek: '+n+'<br>Gabaryt: '+Math.round(z.x)+' × '+Math.round(z.y)+' × '+Math.round(z.z)+' mm<div class="sub">Szafka: <span></span></div>';
+    info.innerHTML='<b></b><br>Zaznaczono formatek: '+n+'<br>Gabaryt (W × S × G): '+Math.round(z.y)+' × '+Math.round(z.x)+' × '+Math.round(z.z)+' mm<div class="sub">Szafka: <span></span></div>';
     info.querySelector('b').textContent=nm;
     info.querySelector('span').textContent=parts[0];
   }else if(sel>=0){
