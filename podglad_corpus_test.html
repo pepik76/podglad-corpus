@@ -119,7 +119,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
 <script>
 const SCRIPT_URL='https://script.google.com/macros/s/AKfycbxfwO6WkN0uYA4rCjrXaPvDlx7tIaPl_xMng4cmYzdXCcgYWpi8X5smLAB3ES8wLYyPFQ/exec';
-const BUILD='v13.4-test';
+const BUILD='v13.5-test';
 const DRIVE_KEY=''; // <- wklej tu klucz API Google (Drive API). Puste = zawsze przez skrypt
 const S=0.001, $=id=>document.getElementById(id);
 
@@ -848,7 +848,7 @@ function build(list,label){
 
   makeAnnotations(list.cabs&&list.cabs.length?list.cabs:[{name:label}]);
   makeCabNumbers(list.cabs||[]);
-  makeDoors(list.cabs||[],list.ruch);
+  makeDoors(list.cabs||[],list.ruch,list.compact);
   syncModeUI();
   recalcBoundsAndCamera('iso',true);
   refresh();
@@ -1201,7 +1201,9 @@ function syncModeUI(){
 let doors=[], doorsOpen=false;
 // okucia ruchu - te same słowa co w VORANI Album (podglad3d_szablon.html, RUCH_RE)
 const RUCH_RE=/zawias|clip|prowadn|tip-?on|tandem|legrabox|movento|aventos|servo|push|blumotion|uchyln|podno[sś]n|kinvaro|zawiasy/i;
-function makeDoors(cabs,ruch){
+// v13.5: zawias COMPACT (Blum, w Corpusie zdefiniowany lustrzanie) - front obraca się do środka, oś ta sama
+const COMPACT_RE=/zawias\s+compact/i;
+function makeDoors(cabs,ruch,compact){
   doors=[];
   const grp=new Map(),key=(c,p)=>c+'|'+p;
   boards.forEach((b,i)=>{
@@ -1245,6 +1247,7 @@ function makeDoors(cabs,ruch){
       d.piv=pl.applyMatrix4(Mc).multiplyScalar(S);
       d.os=(st==='L'||st==='P'?v3(0,1,0):v3(1,0,0)).transformDirection(Mc);
       d.kat=st==='L'?-Math.PI*.55:st==='P'?Math.PI*.55:st==='G'?-Math.PI/2:Math.PI/2;
+      if(compact&&compact.has(g.key))d.kat=-d.kat;   // v13.5: COMPACT - do środka
     }
     doors.push(d);
   });
@@ -1524,6 +1527,7 @@ function parseCorpus(text){
   const out=[],stack=[];
   out.cabs=[];
   out.ruch=new Set();   // v13.3: grupy (szafka|podelement) z okuciami ruchu
+  out.compact=new Set();   // v13.5: grupy z zawiasem COMPACT (front obraca się do środka)
   let fid=0, lastAd=null;
   const vm=/<!--\s*Ver\s*=\s*(\d+)/i.exec(text.slice(0,400))||/<(?:PROJECTFILE|ELEMENTFILE)\b[^>]*\bVER\s*=\s*"(\d+)"/i.exec(text.slice(0,2000));
   out.ver=vm?parseInt(vm[1],10):0;
@@ -1540,7 +1544,7 @@ function parseCorpus(text){
         const endTag='</'+tag+'>';
         const endIdx=text.indexOf(endTag,re.lastIndex);
         // v13.3: okucie ruchu (zawias, prowadnica, TIP-ON, AVENTOS…) w podelemencie szafki = ten front się otwiera (jak VORANI Album RUCH_OK)
-        if(tag==='POTROSNI'&&endIdx>0){const top=stack[stack.length-1];if(top&&!top.skip&&top.path.length>=2&&RUCH_RE.test((text.slice(re.lastIndex,endIdx).match(/\bNAZIV="[^"]*"/g)||[]).join(' ')))out.ruch.add(top.cab+'|'+top.path[1])}
+        if(tag==='POTROSNI'&&endIdx>0){const top=stack[stack.length-1];if(top&&!top.skip&&top.path.length>=2){const nz=(text.slice(re.lastIndex,endIdx).match(/\bNAZIV="[^"]*"/g)||[]).join(' ');if(RUCH_RE.test(nz))out.ruch.add(top.cab+'|'+top.path[1]);if(COMPACT_RE.test(nz))out.compact.add(top.cab+'|'+top.path[1])}}
         if(tag==='POTROSNI'&&endIdx>0){
           // Tip-on / Servo wstawione jako okucie (POTITEM) - pozycja w MODEL (hex): 3 liczby po "xyz"
           const top=stack[stack.length-1];
@@ -1633,6 +1637,7 @@ function parseCorpus(text){
       };
       f.frE=a.ECLAS==='TfrontaElement'?f:((par&&par.frE)||null);
       if(f.mdl&&f.path.length>=2&&RUCH_RE.test(nm))out.ruch.add(f.cab+'|'+f.path[1]);   // model okucia ruchu (v13.3)
+      if(f.mdl&&f.path.length>=2&&COMPACT_RE.test(nm))out.compact.add(f.cab+'|'+f.path[1]);   // v13.5
       const mkm=/^(TIPON|SERVO)_OZNACZENIE/i.exec(nm);
       if(mkm&&!self){
         out.push({marker:true,text:/^TIPON/i.test(mkm[1])?'TIP-ON':'SERVO',cab:f.cab,M:M.toArray(),
