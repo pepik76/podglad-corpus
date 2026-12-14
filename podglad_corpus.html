@@ -50,7 +50,7 @@ label.chk{display:inline-flex;align-items:center;gap:8px;min-height:46px;padding
 label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 #labs{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:2}
 .lab{position:absolute;transform:translate(-50%,-50%);pointer-events:none;white-space:pre;text-align:center;font-weight:700;border-radius:6px;padding:3px 7px;display:none}
-.lab.cab{background:#10151a;color:#fff;font-size:13px;line-height:1.25}
+.lab.cab{color:#10151a;font-size:15px;line-height:1.2;background:none;padding:0;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff}
 .lab.dim{background:#fff;color:#d00000;border:1.5px solid #d00000;font-size:12px;padding:1px 5px}
 #loader{position:fixed;inset:0;z-index:20;background:rgba(255,255,255,.95);display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px;font-weight:700;font-size:21px}
 #loader.show{display:flex}
@@ -119,7 +119,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
 <script>
 const SCRIPT_URL='https://script.google.com/macros/s/AKfycbxfwO6WkN0uYA4rCjrXaPvDlx7tIaPl_xMng4cmYzdXCcgYWpi8X5smLAB3ES8wLYyPFQ/exec';
-const BUILD='v13.3';
+const BUILD='v13.4';
 const DRIVE_KEY=''; // <- wklej tu klucz API Google (Drive API). Puste = zawsze przez skrypt
 const S=0.001, $=id=>document.getElementById(id);
 
@@ -1111,8 +1111,7 @@ function makeAnnotations(cl){
     const off=Math.max(A.getSize(new THREE.Vector3()).length()*0.07,0.05),tk=off*0.18;
     const x0=B.min.x,x1=B.max.x,z0=B.min.z,z1=B.max.z,y0=A.min.y,y1=A.max.y;
     const nm=names[c.name]>1?c.name+' #'+(seen[c.name]=(seen[c.name]||0)+1):c.name;
-    const nom=c.w&&c.h&&c.d?'\n'+Math.round(num(c.h))+' × '+Math.round(num(c.w))+' × '+Math.round(num(c.d))+' mm':'';
-    addLab(nm+nom,v3((x0+x1)/2,y1+off*2.4,(z0+z1)/2),'cab',ci);
+    addLab(nm,v3((x0+x1)/2,y1+off*2,(z0+z1)/2),'cab',ci);   // v13.4: sama nazwa, bez tła - wymiary są na liniach
     dimLine(v3(x0,y1,z1),v3(x1,y1,z1),v3(x0,y1+off,z1),v3(x1,y1+off,z1),v3(0,1,0),tk,ci);
     dimLine(v3(x0,y0,z1),v3(x0,y1,z1),v3(x0-off,y0,z1),v3(x0-off,y1,z1),v3(1,0,0),tk,ci);
     dimLine(v3(x1,y0,z0),v3(x1,y0,z1),v3(x1+off,y0,z0),v3(x1+off,y0,z1),v3(0,1,0),tk,ci);
