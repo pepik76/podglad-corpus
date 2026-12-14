@@ -24,7 +24,7 @@ button:disabled{opacity:.42;cursor:not-allowed}
 #view{position:absolute;inset:0;touch-action:none}
 #view canvas{display:block}
 #info{position:absolute;left:8px;top:8px;right:136px;max-width:440px;background:var(--panel);border:2px solid var(--line);border-radius:10px;padding:9px 12px;font-size:15px;display:none;z-index:3}
-#info b{font-size:17px}
+#info b{font-size:17px}#info b.w{font-size:15px}
 #info .sub{font-size:13px;color:#4a5560;margin-top:3px}
 #tools{background:var(--panel);border-top:3px solid var(--line);padding:6px 8px;display:flex;gap:8px;flex-wrap:nowrap;overflow-x:auto;align-items:stretch;-webkit-overflow-scrolling:touch}
 #tools section{flex:none;border:1.5px solid #b9c1ca;border-radius:12px;padding:3px 8px 7px;background:#f7f8fa}
@@ -64,11 +64,9 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 <body>
 <div id="app">
  <header>
-  <span id="modePill" class="mode-pill">Tryb: Projekt</span>
   <span id="author" class="author" hidden></span>
   <div id="title">Oczekiwanie na identyfikator pliku…</div>
-  <button id="bEditCab" disabled>Edytor szafki</button>
-  <button id="bBackProj" hidden>Wróć do projektu</button>
+  <button id="bSzafka" disabled title="Kliknij szafkę na rysunku - widać tylko tę szafkę">Szafka</button>
   <button id="bList" disabled>Lista</button>
  </header>
 
@@ -91,26 +89,13 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
  </div>
 
  <div id="tools">
-  <section id="secSel">
-   <h5>Zaznaczanie</h5>
-   <div class="row">
-    <div class="seg" id="lvSeg">
-     <button data-lv="board" class="on">Formatka</button>
-     <button data-lv="sub">Podzespół</button>
-     <button data-lv="cab">Szafka</button>
-    </div>
-    <button id="bHide" disabled>Ukryj zaznaczony</button>
-   </div>
-  </section>
-
   <section>
    <h5>Widoczność</h5>
    <div class="row">
-    <label class="chk"><input type="checkbox" id="cFr">Ukryj fronty</label>
-    <label class="chk"><input type="checkbox" id="cWa">Ukryj ściany</label>
-    <label class="chk"><input type="checkbox" id="cOr" checked>Otwieranie</label>
-    <label class="chk"><input type="checkbox" id="cMk" checked>Tip-on / Servo</label>
-    <label class="chk"><input type="checkbox" id="cNr" checked>Numery</label>
+    <button id="bFr" class="on">Fronty</button>
+    <button id="bWa" class="on">Ściany</button>
+    <button id="bOr" class="on" title="Linie otwierania frontów, oznaczenia TIP-ON / SERVO">Otwieranie</button>
+    <button id="bNr" class="on" title="Numer szafki na frontach">Numery</button>
     <button id="bX">Przezroczystość</button>
     <button id="bAll">Pokaż wszystko</button>
    </div>
@@ -129,7 +114,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
 <script>
 const SCRIPT_URL='https://script.google.com/macros/s/AKfycbxfwO6WkN0uYA4rCjrXaPvDlx7tIaPl_xMng4cmYzdXCcgYWpi8X5smLAB3ES8wLYyPFQ/exec';
-const BUILD='v13.1-test';
+const BUILD='v13.2-test';
 const DRIVE_KEY=''; // <- wklej tu klucz API Google (Drive API). Puste = zawsze przez skrypt
 const S=0.001, $=id=>document.getElementById(id);
 
@@ -138,6 +123,9 @@ let labEls=[],dimGroup=null,dimGroups=[];
 let scene,cam,ren,ctl,group,ogroup,boards=[],orients=[];
 let mode='project', activeCab=-1;
 let sel=-1, selSet=new Set(), selLevel='board', listCab=-2, xray=false;
+// widoczność (v13.2, wspólny układ z plikiem dla montażu): przyciski Fronty / Ściany / Otwieranie / Numery - wciśnięty = widać
+const vis={fr:true,wa:true,or:true,nr:true},VIS_BTN={fr:'bFr',wa:'bWa',or:'bOr',nr:'bNr'};
+function resetVis(){for(const k in vis){vis[k]=true;$(VIS_BTN[k]).classList.add('on')}}
 let center=null, radius=1, lastTry=null, docName='';
 let dirty=true, exVal=0, viewW=1, viewH=1, edgeMats=null, wallHatchTex=null;
 const geoCache=new Map(), matCache=new Map();
@@ -849,8 +837,7 @@ function build(list,label){
   exVal=0;
   xray=false;
   $('bX').classList.remove('on');
-  $('cFr').checked=false;
-  $('cWa').checked=false;
+  resetVis();
 
   makeAnnotations(list.cabs&&list.cabs.length?list.cabs:[{name:label}]);
   makeCabNumbers(list.cabs||[]);
@@ -1176,31 +1163,25 @@ function exitCabinetEditor(){
   recalcBoundsAndCamera('iso',false);
 }
 
+// przycisk Szafka (v13.2, zamiast „Edytor szafki” / „Wróć do projektu”): pokaż tylko zaznaczoną szafkę / „← Projekt”
+const cabNr=ci=>{const b=boards.find(x=>(x.cab||0)===ci);return b?b.parent.split(' / ')[0].replace(/^A(?=\d)/,''):''};
+function szafkaBtn(){
+  const b=$('bSzafka');
+  if(mode==='cabinet'){b.disabled=false;b.textContent='← Projekt';return}
+  const ci=currentCabIndex();
+  b.disabled=ci<0;
+  b.textContent=ci<0?'Szafka':'Szafka '+cabNr(ci);
+}
 function syncModeUI(){
   const isCab=mode==='cabinet';
-  const pill=$('modePill');
-  pill.textContent=isCab?'Tryb: Edytor szafki':'Tryb: Projekt';
-  pill.classList.toggle('cab',isCab);
-
-  $('bEditCab').hidden=isCab;
-  $('bBackProj').hidden=!isCab;
-
   const ci=currentCabIndex();
-  $('bEditCab').disabled=ci<0;
+  szafkaBtn();
   $('bList').disabled=ci<0;
   if(ci<0)$('list').classList.remove('open');
 
-  document.querySelectorAll('[data-lv="cab"]').forEach(btn=>{
-    btn.disabled=isCab;
-    if(isCab&&selLevel==='cab'){
-      selLevel='board';
-      document.querySelectorAll('[data-lv]').forEach(x=>x.classList.toggle('on',x.dataset.lv==='board'));
-    }
-  });
-
   if(isCab){
     const cabTitle=boards.find(b=>(b.cab||0)===activeCab)?.parent.split(' / ')[0]||('Szafka #'+(activeCab+1));
-    $('title').textContent='Edytor szafki: '+cabTitle+' ('+docName+')';
+    $('title').textContent='Szafka: '+cabTitle+' ('+docName+')';
   }else{
     $('title').textContent=(docName||'Projekt')+' — formatek: '+boards.filter(isPart).length;
   }
@@ -1273,15 +1254,16 @@ function updateInfo(){
     info.querySelector('b').textContent=nm;
     info.querySelector('span').textContent=parts[0];
   }else if(sel>=0){
+    // v13.2 (wspólny układ z plikiem dla montażu): nr szafki · nazwa płyty / Wymiary / Materiał / Uwagi (gdy są)
     const b=boards[sel];
     const a=[...b.s].sort((x,y)=>y-x).map(v=>Math.round(v*10)/10);
+    const nr=b.wall?'':cabNr(b.cab||0);
     info.style.display='block';
-    info.innerHTML='<b></b><br>Wymiary: '+a[0]+' × '+a[1]+' × '+a[2]+' mm<div class="sub">Typ: <span></span></div><div class="sub">Materiał: <span></span></div><div class="sub">Element nadrzędny: <span></span></div>';
-    info.querySelector('b').textContent=b.name;
+    info.innerHTML='<b></b><br>Wymiary: <b class="w">'+a[0]+' × '+a[1]+' × '+a[2]+' mm</b><br>Materiał: <span></span>'+(b.uw?'<br>Uwagi: <span></span>':'');
+    info.querySelector('b').textContent=(nr?nr+' · ':'')+b.name;
     const subs=info.querySelectorAll('span');
-    subs[0].textContent=b.wall?'Ściana':'Element zabudowy';
-    subs[1].textContent=b.mat||'brak';
-    subs[2].textContent=b.parent;
+    subs[0].textContent=b.mat||'brak';
+    if(b.uw)subs[1].textContent=b.uw;
   }else{
     info.style.display='none';
   }
@@ -1291,12 +1273,11 @@ function refresh(){
   const ci=currentCabIndex();
   if(ci!==listCab)buildList();
   $('bList').disabled=ci<0;
-  $('bEditCab').disabled=mode==='cabinet'||ci<0;
-  $('bHide').disabled=sel<0||selSet.size===0;
+  szafkaBtn();
   if(ci<0)$('list').classList.remove('open');
 
-  const hideFr=$('cFr').checked;
-  const hideWa=$('cWa').checked;
+  const hideFr=!vis.fr;
+  const hideWa=!vis.wa;
   boards.forEach((b,i)=>{
     const inScope=mode==='project'||(b.cab||0)===activeCab;
     b.mesh.visible=inScope&&!b.hidden&&!(hideFr&&b.fr)&&!(hideWa&&b.wall);
@@ -1308,8 +1289,9 @@ function refresh(){
     }
   });
 
-  const showOr=$('cOr').checked&&!hideFr;
-  const showNr=$('cNr').checked&&!hideFr,showMk=$('cMk').checked&&!hideFr;
+  // oznaczenia TIP-ON / SERVO razem z liniami otwierania (bez osobnego przełącznika od v13.2)
+  const showOr=vis.or&&!hideFr;
+  const showNr=vis.nr&&!hideFr,showMk=showOr;
   for(const o of orients)o.obj.visible=(o.nr?showNr:o.mk?showMk:showOr)&&(mode==='project'||o.cab===activeCab);
   document.querySelectorAll('#list button[data-i]').forEach(el=>{
     const i=+el.dataset.i;
@@ -1564,6 +1546,7 @@ function parseCorpus(text){
         name:(stack.length>1?f.short+': ':'')+(a.DNAME||'Formatka'),
         parent:f.name,
         mat:a.MATNAME||'',
+        uw:String(a.PRIMJEDBA||'').trim(),   // uwagi płyty z Corpusa (v13.2, w okienku po kliknięciu)
         cab:f.cab,
         path:f.path,
         fr:!!(!f.wall&&(f.fr||(a.TIPFRONTE&&a.TIPFRONTE!=='0')||/^front$/i.test(a.DNAME||''))),
@@ -1794,27 +1777,19 @@ if(!libsOk){
   }
   if(ok){
     $('bList').onclick=()=>$('list').classList.toggle('open');
-    $('bEditCab').onclick=()=>enterCabinetEditor(currentCabIndex());
-    $('bBackProj').onclick=()=>exitCabinetEditor();
+    $('bSzafka').onclick=()=>{if(mode==='cabinet')exitCabinetEditor();else enterCabinetEditor(currentCabIndex())};
     $('home').onclick=()=>boards.length&&recalcBoundsAndCamera('iso',false);
 
-    document.querySelectorAll('[data-lv]').forEach(b=>{
-      b.onclick=()=>{
-        if(b.disabled)return;
-        selLevel=b.dataset.lv;
-        document.querySelectorAll('[data-lv]').forEach(x=>x.classList.toggle('on',x===b));
-        clearSel();
+    for(const k in VIS_BTN){
+      const el=$(VIS_BTN[k]);
+      el.onclick=()=>{
+        vis[k]=!vis[k];
+        el.classList.toggle('on',vis[k]);
+        // ukryta zaznaczona płyta - bez zaznaczenia (jak dawniej przy „Ukryj fronty / ściany”)
+        if(!vis[k]&&sel>=0&&((k==='fr'&&boards[sel].fr)||(k==='wa'&&boards[sel].wall)))clearSel();
         refresh();
       };
-    });
-
-    $('bHide').onclick=()=>{
-      if(sel>=0&&selSet.size){
-        selSet.forEach(i=>{boards[i].hidden=true});
-        clearSel();
-        refresh();
-      }
-    };
+    }
     $('bX').onclick=()=>{
       xray=!xray;
       $('bX').classList.toggle('on',xray);
@@ -1825,24 +1800,13 @@ if(!libsOk){
         if(mode==='project'||(b.cab||0)===activeCab)b.hidden=false;
       });
       xray=false;
-      $('cFr').checked=false;
-      $('cWa').checked=false;
+      resetVis();
       $('bX').classList.remove('on');
+      $('ex').value=0;   // v13.2: także bez rozstrzelenia (jak w pliku dla montażu)
       refresh();
       recalcBoundsAndCamera('iso',false);
     };
     $('ex').oninput=applyExplode;
-    $('cFr').onchange=()=>{
-      if($('cFr').checked&&sel>=0&&boards[sel].fr)clearSel();
-      refresh();
-    };
-    $('cOr').onchange=refresh;
-    $('cMk').onchange=refresh;
-    $('cNr').onchange=refresh;
-    $('cWa').onchange=()=>{
-      if($('cWa').checked&&sel>=0&&boards[sel].wall)clearSel();
-      refresh();
-    };
 
     const qid=new URLSearchParams(location.search).get('id');
     if(qid){
