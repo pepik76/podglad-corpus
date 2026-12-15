@@ -119,7 +119,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
 <script>
 const SCRIPT_URL='https://script.google.com/macros/s/AKfycbxfwO6WkN0uYA4rCjrXaPvDlx7tIaPl_xMng4cmYzdXCcgYWpi8X5smLAB3ES8wLYyPFQ/exec';
-const BUILD='v13.5';
+const BUILD='v13.6';
 const DRIVE_KEY=''; // <- wklej tu klucz API Google (Drive API). Puste = zawsze przez skrypt
 const S=0.001, $=id=>document.getElementById(id);
 
@@ -1203,6 +1203,30 @@ let doors=[], doorsOpen=false;
 const RUCH_RE=/zawias|clip|prowadn|tip-?on|tandem|legrabox|movento|aventos|servo|push|blumotion|uchyln|podno[sś]n|kinvaro|zawiasy/i;
 // v13.5: zawias COMPACT (Blum, w Corpusie zdefiniowany lustrzanie) - front obraca się do środka, oś ta sama
 const COMPACT_RE=/zawias\s+compact/i;
+// v13.6 (2026-12-15): makro Zawias_Blum_Compact, „Montaż” (montaz_9): 0 = na czole płyty, front do tyłu (jak dotąd);
+// 1 = szafka z ramą, zawias obrócony o 180° w Z - front na zewnątrz jak zwykły zawias. Kierunek z osi X modelu zawiasu
+// (MODEL: osie Z i Y po „xyz”, kąt obrotu w Z po „sro”) - oś do środka frontu = Montaż 0. Jak VORANI Album (compactDoSrodka).
+function compactDodaj(mapa,k,blk){
+  const l=mapa.get(k)||[];mapa.set(k,l);
+  const pr=/<POTITEM\b[^>]*?\bNAZIV="([^"]*)"[^>]*?\bMODEL="([0-9A-Fa-f]+)"/g;let q,jest=false;
+  while((q=pr.exec(blk))){
+    if(!COMPACT_RE.test(q[1]))continue;jest=true;
+    const h=q[2].toUpperCase(),fl=o=>{const dv=new DataView(new ArrayBuffer(4));for(let k=0;k<4;k++)dv.setUint8(k,parseInt(h.substr(o+k*2,2),16));return dv.getFloat32(0,true)};
+    const ix=o=>{let i=o-1;do{i=h.indexOf('78797A',i+1)}while(i>=0&&i%2);return i};
+    const k1=ix(0),k2=k1>=0?ix(k1+6):-1,k3=k2>=0?ix(k2+6):-1;if(k3<0){l.push(null);continue}
+    const zm=[0,1,2].map(n=>fl(k2+6+n*8)),ym=[0,1,2].map(n=>fl(k3+6+n*8));
+    const xm=[ym[1]*zm[2]-ym[2]*zm[1],ym[2]*zm[0]-ym[0]*zm[2],ym[0]*zm[1]-ym[1]*zm[0]];
+    let kat=0;const s=h.indexOf('73726F');
+    if(s>=0&&h.substr(s+18,2)==='0F'&&h.substr(s+28,2)==='0F'){kat=fl(s+30);if(!isFinite(kat)||Math.abs(kat)>360)kat=0}
+    const r=kat*Math.PI/180;l.push(xm[0]*Math.cos(r)+ym[0]*Math.sin(r));
+  }
+  if(!jest)l.push(null);
+}
+function compactDoSrodka(l,st){
+  const zn=(l||[]).filter(v=>v!==null&&Math.abs(v)>.5);
+  if(!zn.length||(st!=='L'&&st!=='P'))return true;
+  return zn.some(v=>st==='L'?v>0:v<0);
+}
 function makeDoors(cabs,ruch,compact){
   doors=[];
   const grp=new Map(),key=(c,p)=>c+'|'+p;
@@ -1247,7 +1271,7 @@ function makeDoors(cabs,ruch,compact){
       d.piv=pl.applyMatrix4(Mc).multiplyScalar(S);
       d.os=(st==='L'||st==='P'?v3(0,1,0):v3(1,0,0)).transformDirection(Mc);
       d.kat=st==='L'?-Math.PI*.55:st==='P'?Math.PI*.55:st==='G'?-Math.PI/2:Math.PI/2;
-      if(compact&&compact.has(g.key))d.kat=-d.kat;   // v13.5: COMPACT - do środka
+      if(compact&&compact.has(g.key)&&compactDoSrodka(compact.get(g.key),st))d.kat=-d.kat;   // v13.5: COMPACT - do środka (v13.6: tylko Montaż 0)
     }
     doors.push(d);
   });
@@ -1527,7 +1551,7 @@ function parseCorpus(text){
   const out=[],stack=[];
   out.cabs=[];
   out.ruch=new Set();   // v13.3: grupy (szafka|podelement) z okuciami ruchu
-  out.compact=new Set();   // v13.5: grupy z zawiasem COMPACT (front obraca się do środka)
+  out.compact=new Map();   // v13.5/v13.6: grupy z zawiasem COMPACT -> oś X zawiasu (Montaż 0 do środka / 1 na zewnątrz)
   let fid=0, lastAd=null;
   const vm=/<!--\s*Ver\s*=\s*(\d+)/i.exec(text.slice(0,400))||/<(?:PROJECTFILE|ELEMENTFILE)\b[^>]*\bVER\s*=\s*"(\d+)"/i.exec(text.slice(0,2000));
   out.ver=vm?parseInt(vm[1],10):0;
@@ -1544,7 +1568,7 @@ function parseCorpus(text){
         const endTag='</'+tag+'>';
         const endIdx=text.indexOf(endTag,re.lastIndex);
         // v13.3: okucie ruchu (zawias, prowadnica, TIP-ON, AVENTOS…) w podelemencie szafki = ten front się otwiera (jak VORANI Album RUCH_OK)
-        if(tag==='POTROSNI'&&endIdx>0){const top=stack[stack.length-1];if(top&&!top.skip&&top.path.length>=2){const nz=(text.slice(re.lastIndex,endIdx).match(/\bNAZIV="[^"]*"/g)||[]).join(' ');if(RUCH_RE.test(nz))out.ruch.add(top.cab+'|'+top.path[1]);if(COMPACT_RE.test(nz))out.compact.add(top.cab+'|'+top.path[1])}}
+        if(tag==='POTROSNI'&&endIdx>0){const top=stack[stack.length-1];if(top&&!top.skip&&top.path.length>=2){const nz=(text.slice(re.lastIndex,endIdx).match(/\bNAZIV="[^"]*"/g)||[]).join(' ');if(RUCH_RE.test(nz))out.ruch.add(top.cab+'|'+top.path[1]);if(COMPACT_RE.test(nz))compactDodaj(out.compact,top.cab+'|'+top.path[1],text.slice(re.lastIndex,endIdx))}}
         if(tag==='POTROSNI'&&endIdx>0){
           // Tip-on / Servo wstawione jako okucie (POTITEM) - pozycja w MODEL (hex): 3 liczby po "xyz"
           const top=stack[stack.length-1];
@@ -1637,7 +1661,7 @@ function parseCorpus(text){
       };
       f.frE=a.ECLAS==='TfrontaElement'?f:((par&&par.frE)||null);
       if(f.mdl&&f.path.length>=2&&RUCH_RE.test(nm))out.ruch.add(f.cab+'|'+f.path[1]);   // model okucia ruchu (v13.3)
-      if(f.mdl&&f.path.length>=2&&COMPACT_RE.test(nm))out.compact.add(f.cab+'|'+f.path[1]);   // v13.5
+      if(f.mdl&&f.path.length>=2&&COMPACT_RE.test(nm))compactDodaj(out.compact,f.cab+'|'+f.path[1],'');   // v13.5
       const mkm=/^(TIPON|SERVO)_OZNACZENIE/i.exec(nm);
       if(mkm&&!self){
         out.push({marker:true,text:/^TIPON/i.test(mkm[1])?'TIP-ON':'SERVO',cab:f.cab,M:M.toArray(),
