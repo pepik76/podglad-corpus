@@ -119,7 +119,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
 <script>
 const SCRIPT_URL='https://script.google.com/macros/s/AKfycbxfwO6WkN0uYA4rCjrXaPvDlx7tIaPl_xMng4cmYzdXCcgYWpi8X5smLAB3ES8wLYyPFQ/exec';
-const BUILD='v13.6';
+const BUILD='v13.7';
 const DRIVE_KEY=''; // <- wklej tu klucz API Google (Drive API). Puste = zawsze przez skrypt
 const S=0.001, $=id=>document.getElementById(id);
 
@@ -238,12 +238,24 @@ function parseCurves(krData){
         pts.push(...l);
         ptsD.push(...l.map(q=>({x:q.x,z:q.z,dep:a.dep})));
       }
-      // PTSTYLE=1: krzywa Béziera i -> i+1 (punkty kontrolne: PTNE punktu i, PTPR punktu i+1; [1] = X, [2] = głębokość) - tylko w przekroju (profil frontu)
+      // PTSTYLE=1: krzywa Béziera i -> i+1 (punkty kontrolne: PTNE punktu i, PTPR punktu i+1)
       if(a.style===1&&hasNext){
-        const b=c.raw[(i+1)%n],N=16,P0=[a.x,a.dep],P1=[a.ne[1],a.ne[2]],P2=[b.pr[1],b.pr[2]],P3=[b.x,b.dep];
-        for(let s=1;s<N;s++){
-          const t=s/N,u=1-t,w=[u*u*u,3*u*u*t,3*u*t*t,t*t*t];
-          ptsD.push({x:w[0]*P0[0]+w[1]*P1[0]+w[2]*P2[0]+w[3]*P3[0]+c.oy,z:a.z+(b.z-a.z)*t+c.ox,dep:w[0]*P0[1]+w[1]*P1[1]+w[2]*P2[1]+w[3]*P3[1]});
+        const b=c.raw[(i+1)%n],N=16;
+        // 2026-12-20 (v13.7): Bézier w płaszczyźnie płyty (wszystkie głębokości równe - np. koło z mechanizmu wycinania w krzywych Corpusa:
+        // 4 punkty na przekątnych): punkty kontrolne [0] = Z, [1] = X - krzywa w obrysie (pts), jak łuk; inaczej przekrój ([1] = X, [2] = głębokość)
+        if([a.ne[2],b.pr[2],b.dep].every(d=>Math.abs(d-a.dep)<0.01)){
+          const P0=[a.x,a.z],P1=[a.ne[1],a.ne[0]],P2=[b.pr[1],b.pr[0]],P3=[b.x,b.z];
+          for(let s=1;s<N;s++){
+            const t=s/N,u=1-t,w=[u*u*u,3*u*u*t,3*u*t*t,t*t*t];
+            const q={x:w[0]*P0[0]+w[1]*P1[0]+w[2]*P2[0]+w[3]*P3[0]+c.oy,z:w[0]*P0[1]+w[1]*P1[1]+w[2]*P2[1]+w[3]*P3[1]+c.ox};
+            pts.push(q); ptsD.push({x:q.x,z:q.z,dep:a.dep});
+          }
+        }else{
+          const P0=[a.x,a.dep],P1=[a.ne[1],a.ne[2]],P2=[b.pr[1],b.pr[2]],P3=[b.x,b.dep];
+          for(let s=1;s<N;s++){
+            const t=s/N,u=1-t,w=[u*u*u,3*u*u*t,3*u*t*t,t*t*t];
+            ptsD.push({x:w[0]*P0[0]+w[1]*P1[0]+w[2]*P2[0]+w[3]*P3[0]+c.oy,z:a.z+(b.z-a.z)*t+c.ox,dep:w[0]*P0[1]+w[1]*P1[1]+w[2]*P2[1]+w[3]*P3[1]});
+          }
         }
       }
     }
