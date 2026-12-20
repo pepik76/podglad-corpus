@@ -119,7 +119,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
 <script>
 const SCRIPT_URL='https://script.google.com/macros/s/AKfycbxfwO6WkN0uYA4rCjrXaPvDlx7tIaPl_xMng4cmYzdXCcgYWpi8X5smLAB3ES8wLYyPFQ/exec';
-const BUILD='v13.7-test';
+const BUILD='v13.8-test';
 const DRIVE_KEY=''; // <- wklej tu klucz API Google (Drive API). Puste = zawsze przez skrypt
 const S=0.001, $=id=>document.getElementById(id);
 
@@ -127,6 +127,7 @@ let anim=null,cubeRen,cubeScene,cubeCam,cubeZones=[],cubeHover=null;
 let labEls=[],dimGroup=null,dimGroups=[];
 let scene,cam,ren,ctl,group,ogroup,boards=[],orients=[];
 let mode='project', activeCab=-1;
+let cabsQ=[];   // v13.8: obrót każdej szafki w projekcie (do widoku szafki od przodu)
 let sel=-1, selSet=new Set(), selLevel='board', listCab=-2, xray=false;
 // widoczność (v13.2, wspólny układ z plikiem dla montażu): przyciski Fronty / Ściany / Otwieranie / Numery - wciśnięty = widać
 const vis={fr:true,wa:true,or:true,nr:true},VIS_BTN={fr:'bFr',wa:'bWa',or:'bOr',nr:'bNr'};
@@ -858,6 +859,7 @@ function build(list,label){
   $('bX').classList.remove('on');
   resetVis();
 
+  cabsQ=(list.cabs||[]).map(c=>c&&c.M?new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().extractRotation(new THREE.Matrix4().fromArray(c.M))):null);
   makeAnnotations(list.cabs&&list.cabs.length?list.cabs:[{name:label}]);
   makeCabNumbers(list.cabs||[]);
   makeDoors(list.cabs||[],list.ruch,list.compact);
@@ -939,8 +941,10 @@ function recalcBoundsAndCamera(viewName='iso',instant=false){
   }
   ctl.minDistance=radius*0.08;
   ctl.maxDistance=radius*25;
-  if(instant)setView(viewName);
-  else flyTo(dirForView(viewName));
+  // v13.8: szafka (tryb Szafka) od przodu w jej własnym układzie (obrót w projekcie), lekko z góry i z boku; projekt - układ globalny
+  const q=mode==='cabinet'&&viewName==='iso'?cabsQ[activeCab]:null;
+  if(instant&&!q)setView(viewName);
+  else flyTo(q?new THREE.Vector3(.3,.25,1).normalize().applyQuaternion(q):dirForView(viewName));
 }
 
 function dirForView(n){
