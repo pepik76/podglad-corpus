@@ -119,7 +119,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
 <script>
 const SCRIPT_URL='https://script.google.com/macros/s/AKfycbxfwO6WkN0uYA4rCjrXaPvDlx7tIaPl_xMng4cmYzdXCcgYWpi8X5smLAB3ES8wLYyPFQ/exec';
-const BUILD='v13.8';
+const BUILD='v13.9';
 const DRIVE_KEY=''; // <- wklej tu klucz API Google (Drive API). Puste = zawsze przez skrypt
 const S=0.001, $=id=>document.getElementById(id);
 
@@ -862,7 +862,7 @@ function build(list,label){
   cabsQ=(list.cabs||[]).map(c=>c&&c.M?new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().extractRotation(new THREE.Matrix4().fromArray(c.M))):null);
   makeAnnotations(list.cabs&&list.cabs.length?list.cabs:[{name:label}]);
   makeCabNumbers(list.cabs||[]);
-  makeDoors(list.cabs||[],list.ruch,list.compact);
+  makeDoors(list.cabs||[],list.ruch,list.compact,list.odwr);
   syncModeUI();
   recalcBoundsAndCamera('iso',true);
   refresh();
@@ -1243,7 +1243,52 @@ function compactDoSrodka(l,st){
   if(!zn.length||(st!=='L'&&st!=='P'))return true;
   return zn.some(v=>st==='L'?v>0:v<0);
 }
-function makeDoors(cabs,ruch,compact){
+// v13.9 (2026-12-24): zawias wpuszczany odwrócony (makro Zawias_Blum_Odwrocony): puszka w boku / wieńcu, prowadnik na froncie.
+// Oś obrotu = krawędź boku od strony przejścia przy tyle frontu: część przed szafką na zewnątrz, za bokiem do środka. Jak VORANI Album (osOdwr).
+const ODWR_RE=/zawias.*drzwi wpuszczane/i;
+function odwrDodaj(mapa,k,blk,M,ad){
+  const pr=/<POTITEM\b[^>]*?\bNAZIV="([^"]*)"[^>]*?\bMODEL="([0-9A-Fa-f]+)"/g;let q;
+  while((q=pr.exec(blk))){
+    if(!ODWR_RE.test(q[1])||/^\s*(clip\s+)?prowadnik/i.test(q[1]))continue;
+    const h=q[2].toUpperCase(),fl=o=>{const dv=new DataView(new ArrayBuffer(4));for(let k=0;k<4;k++)dv.setUint8(k,parseInt(h.substr(o+k*2,2),16));return dv.getFloat32(0,true)};
+    const ix=(t,o)=>{let i=o-1;do{i=h.indexOf(t,i+1)}while(i>=0&&i%2);return i};
+    const k1=ix('78797A',0),k2=k1>=0?ix('78797A',k1+6):-1,k3=k2>=0?ix('78797A',k2+6):-1;if(k3<0)continue;
+    const w=o=>new THREE.Vector3(fl(o+6),fl(o+14),fl(o+22)),kat=v=>isFinite(v)&&Math.abs(v)<=360?v*Math.PI/180:0;
+    const o=w(k1).multiplyScalar(1000),z=w(k2),y=w(k3),x=new THREE.Vector3().crossVectors(y,z);
+    let kY=0,kZ=0,kX=0;const s=ix('73726F',0),pa=ix('7069610F',0);
+    if(s>=0&&h.substr(s+18,2)==='0F'&&h.substr(s+28,2)==='0F'){kY=kat(fl(s+20));kZ=kat(fl(s+30))}
+    if(pa>=0)kX=kat(fl(pa+8));
+    // kolejność jak w VoraniGeo.cs: Y, X, Z - każdy wokół osi już obróconych
+    for(const [os,r] of [[y,kY],[x,kX],[z,kZ]]){const a=os.clone();for(const u of [x,y,z])u.applyAxisAngle(a,r)}
+    if(ad&&ad.m)o.add(new THREE.Vector3(ad.m[0],ad.m[1],ad.m[2]));
+    const l=mapa.get(k)||[];mapa.set(k,l);
+    l.push({o:o.applyMatrix4(M),x:x.transformDirection(M),z:z.transformDirection(M)});
+  }
+}
+// oś obrotu frontu z zawiasem odwróconym w układzie szafki: {a: 0 bok / 1 wieniec, zn: strona puszki, kr: krawędź płyty, z: tył frontu}
+function osOdwr(l,cab,key,Mi,b){
+  const Mb=new THREE.Matrix4(),v=new THREE.Vector3();
+  for(const q of l||[]){
+    const o=q.o.clone().applyMatrix4(Mi),x=q.x.clone().transformDirection(Mi),z=q.z.clone().transformDirection(Mi);
+    if(x.z<.9||Math.abs(z.z)>.1||o.x<b.x0-1||o.x>b.x1+1||o.y<b.y0-1||o.y>b.y1+1)continue;
+    const a=Math.abs(z.x)>Math.abs(z.y)?0:1,zn=Math.sign(z.getComponent(a)),sc=o.getComponent(a)+38*zn;   // sc - ściana boku w szafce (puszka)
+    const P=[o.x,o.y,o.z-24.5];P[a]=sc+5*zn;   // punkt w płycie z puszką -> jej druga ściana; brak płyty - 18 mm
+    let kr=sc+18*zn;
+    for(const p of boards){
+      if((p.cab||0)!==cab||p.wall||p.fr||(p.path&&p.path.length>1&&cab+'|'+p.path[1]===key))continue;
+      if(p.M)Mb.fromArray(p.M);else Mb.identity();
+      const mn=[Infinity,Infinity,Infinity],mx=[-Infinity,-Infinity,-Infinity];
+      for(let k=0;k<8;k++){
+        v.set(p.m[0]+(k&1?p.s[0]:0),p.m[1]+(k&2?p.s[1]:0),p.m[2]+(k&4?p.s[2]:0)).applyMatrix4(Mb).applyMatrix4(Mi);
+        [v.x,v.y,v.z].forEach((c,i)=>{if(c<mn[i])mn[i]=c;if(c>mx[i])mx[i]=c});
+      }
+      if(mx[a]-mn[a]<60&&P.every((c,i)=>c>mn[i]-.1&&c<mx[i]+.1)){kr=zn>0?mx[a]:mn[a];break}
+    }
+    return {a,zn,kr,z:o.z};
+  }
+  return null;
+}
+function makeDoors(cabs,ruch,compact,odwr){
   doors=[];
   const grp=new Map(),key=(c,p)=>c+'|'+p;
   boards.forEach((b,i)=>{
@@ -1288,6 +1333,13 @@ function makeDoors(cabs,ruch,compact){
       d.os=(st==='L'||st==='P'?v3(0,1,0):v3(1,0,0)).transformDirection(Mc);
       d.kat=st==='L'?-Math.PI*.55:st==='P'?Math.PI*.55:st==='G'?-Math.PI/2:Math.PI/2;
       if(compact&&compact.has(g.key)&&compactDoSrodka(compact.get(g.key),st))d.kat=-d.kat;   // v13.5: COMPACT - do środka (v13.6: tylko Montaż 0)
+      const od=odwr&&odwr.has(g.key)?osOdwr(odwr.get(g.key),g.cab,g.key,Mi,{x0,x1,y0,y1}):null;   // v13.9: zawias odwrócony - oś przy boku
+      if(od){
+        const q=[(x0+x1)/2,(y0+y1)/2,od.z];q[od.a]=od.kr;
+        d.piv=v3(q[0],q[1],q[2]).applyMatrix4(Mc).multiplyScalar(S);
+        d.os=(od.a?v3(1,0,0):v3(0,1,0)).transformDirection(Mc);
+        d.kat=(od.a?-1:1)*od.zn*Math.PI/2;d.odw=od;
+      }
     }
     doors.push(d);
   });
@@ -1568,6 +1620,7 @@ function parseCorpus(text){
   out.cabs=[];
   out.ruch=new Set();   // v13.3: grupy (szafka|podelement) z okuciami ruchu
   out.compact=new Map();   // v13.5/v13.6: grupy z zawiasem COMPACT -> oś X zawiasu (Montaż 0 do środka / 1 na zewnątrz)
+  out.odwr=new Map();   // v13.9: grupy z zawiasem odwróconym -> położenie i osie zawiasów
   let fid=0, lastAd=null;
   const vm=/<!--\s*Ver\s*=\s*(\d+)/i.exec(text.slice(0,400))||/<(?:PROJECTFILE|ELEMENTFILE)\b[^>]*\bVER\s*=\s*"(\d+)"/i.exec(text.slice(0,2000));
   out.ver=vm?parseInt(vm[1],10):0;
@@ -1584,7 +1637,7 @@ function parseCorpus(text){
         const endTag='</'+tag+'>';
         const endIdx=text.indexOf(endTag,re.lastIndex);
         // v13.3: okucie ruchu (zawias, prowadnica, TIP-ON, AVENTOS…) w podelemencie szafki = ten front się otwiera (jak VORANI Album RUCH_OK)
-        if(tag==='POTROSNI'&&endIdx>0){const top=stack[stack.length-1];if(top&&!top.skip&&top.path.length>=2){const nz=(text.slice(re.lastIndex,endIdx).match(/\bNAZIV="[^"]*"/g)||[]).join(' ');if(RUCH_RE.test(nz))out.ruch.add(top.cab+'|'+top.path[1]);if(COMPACT_RE.test(nz))compactDodaj(out.compact,top.cab+'|'+top.path[1],text.slice(re.lastIndex,endIdx))}}
+        if(tag==='POTROSNI'&&endIdx>0){const top=stack[stack.length-1];if(top&&!top.skip&&top.path.length>=2){const nz=(text.slice(re.lastIndex,endIdx).match(/\bNAZIV="[^"]*"/g)||[]).join(' ');if(RUCH_RE.test(nz))out.ruch.add(top.cab+'|'+top.path[1]);if(COMPACT_RE.test(nz))compactDodaj(out.compact,top.cab+'|'+top.path[1],text.slice(re.lastIndex,endIdx));if(ODWR_RE.test(nz))odwrDodaj(out.odwr,top.cab+'|'+top.path[1],text.slice(re.lastIndex,endIdx),top.M,lastAd)}}
         if(tag==='POTROSNI'&&endIdx>0){
           // Tip-on / Servo wstawione jako okucie (POTITEM) - pozycja w MODEL (hex): 3 liczby po "xyz"
           const top=stack[stack.length-1];
